@@ -1,8 +1,10 @@
 /**
  * Chat Logs Viewer API - Vercel Edge Function
- * Returns chat logs from Vercel KV for admin review.
+ * Returns chat logs from Postgres for admin review.
  * Protected by ADMIN_PASSWORD environment variable.
  */
+
+import { getSql, hashValue, hitRateLimit } from '../lib/db.js';
 
 export const config = { runtime: 'edge' };
 
@@ -16,6 +18,7 @@ const CORS_HEADERS = {
 
 const ADMIN_RATE_LIMIT_MAX = 10;
 const ADMIN_RATE_LIMIT_WINDOW_SEC = 60;
+const MAX_ENTRIES = 2000; // most recent messages returned to the viewer
 
 // ---------------------------------------------------------------------------
 // Timing-safe string comparison (constant-time to prevent timing attacks)
@@ -36,40 +39,6 @@ function timingSafeEqual(a, b) {
   let diff = 0;
   for (let i = 0; i < bufA.byteLength; i++) diff |= bufA[i] ^ bufB[i];
   return diff === 0;
-}
-
-// ---------------------------------------------------------------------------
-// KV helpers
-// ---------------------------------------------------------------------------
-
-function kvHeaders() {
-  return {
-    Authorization: `Bearer ${process.env.KV_REST_API_TOKEN}`,
-    'Content-Type': 'application/json',
-  };
-}
-
-async function kvScan(cursor, pattern, count = 100) {
-  const url = `${process.env.KV_REST_API_URL}`;
-  const body = JSON.stringify(['SCAN', cursor, 'MATCH', pattern, 'COUNT', count]);
-  const res = await fetch(url, { method: 'POST', headers: kvHeaders(), body });
-  if (!res.ok) return { cursor: '0', keys: [] };
-  const data = await res.json();
-  // SCAN returns [nextCursor, [key1, key2, ...]]
-  return {
-    cursor: String(data.result[0]),
-    keys: data.result[1] || [],
-  };
-}
-
-async function kvMget(keys) {
-  if (keys.length === 0) return [];
-  const url = `${process.env.KV_REST_API_URL}`;
-  const body = JSON.stringify(['MGET', ...keys]);
-  const res = await fetch(url, { method: 'POST', headers: kvHeaders(), body });
-  if (!res.ok) return [];
-  const data = await res.json();
-  return (data.result || []).map((v) => (v ? JSON.parse(v) : null));
 }
 
 // ---------------------------------------------------------------------------
@@ -95,28 +64,15 @@ export default async function handler(request) {
     || request.headers.get('x-real-ip')
     || 'unknown';
 
-  if (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN) {
+  const sql = getSql();
+  if (sql) {
     try {
-      const rlKey = `ratelimit:admin:${ip}`;
-      const rlUrl = `${process.env.KV_REST_API_URL}`;
-      const rlBody = JSON.stringify(['INCR', rlKey]);
-      const rlRes = await fetch(rlUrl, { method: 'POST', headers: kvHeaders(), body: rlBody });
-      if (rlRes.ok) {
-        const rlData = await rlRes.json();
-        const count = rlData.result;
-        if (count === 1) {
-          await fetch(rlUrl, {
-            method: 'POST',
-            headers: kvHeaders(),
-            body: JSON.stringify(['EXPIRE', rlKey, ADMIN_RATE_LIMIT_WINDOW_SEC]),
-          });
-        }
-        if (count > ADMIN_RATE_LIMIT_MAX) {
-          return new Response(JSON.stringify({ error: 'Too many requests' }), {
-            status: 429,
-            headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
-          });
-        }
+      const count = await hitRateLimit(sql, `admin:${await hashValue(ip)}`, ADMIN_RATE_LIMIT_WINDOW_SEC);
+      if (count !== null && count > ADMIN_RATE_LIMIT_MAX) {
+        return new Response(JSON.stringify({ error: 'Too many requests' }), {
+          status: 429,
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+        });
       }
     } catch {}
   }
@@ -133,72 +89,46 @@ export default async function handler(request) {
     });
   }
 
-  // Check KV availability
-  if (!process.env.KV_REST_API_URL || !process.env.KV_REST_API_TOKEN) {
-    return new Response(JSON.stringify({ error: 'KV not configured' }), {
+  if (!sql) {
+    return new Response(JSON.stringify({ error: 'Database not configured' }), {
       status: 503,
       headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
     });
   }
 
-  // Scan all chat:* keys
-  let allKeys = [];
-  let cursor = '0';
-  let iterations = 0;
-  const MAX_ITERATIONS = 20; // safety limit
-
-  do {
-    const result = await kvScan(cursor, 'chat:*', 200);
-    allKeys = allKeys.concat(result.keys);
-    cursor = result.cursor;
-    iterations++;
-  } while (cursor !== '0' && iterations < MAX_ITERATIONS);
-
-  // Fetch all values in batches (MGET has limits)
-  const BATCH_SIZE = 50;
-  let entries = [];
-
-  for (let i = 0; i < allKeys.length; i += BATCH_SIZE) {
-    const batch = allKeys.slice(i, i + BATCH_SIZE);
-    const values = await kvMget(batch);
-
-    for (let j = 0; j < batch.length; j++) {
-      if (values[j]) {
-        // Extract sessionId from key format: chat:sessionId:timestamp
-        const parts = batch[j].split(':');
-        const sessionId = parts.length >= 3 ? parts.slice(1, -1).join(':') : 'unknown';
-        entries.push({
-          key: batch[j],
-          sessionId,
-          ...values[j],
-        });
-      }
-    }
+  let rows, totals, intentRows;
+  try {
+    [rows, totals, intentRows] = await Promise.all([
+      sql`SELECT id, session_id, message, intent,
+                 (extract(epoch FROM created_at) * 1000)::bigint AS ts
+          FROM chat_logs ORDER BY created_at DESC LIMIT ${MAX_ENTRIES}`,
+      sql`SELECT count(*)::int AS total_messages,
+                 count(DISTINCT session_id)::int AS total_sessions,
+                 count(*) FILTER (WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::int AS today
+          FROM chat_logs`,
+      sql`SELECT intent, count(*)::int AS count FROM chat_logs
+          GROUP BY intent ORDER BY count DESC LIMIT 10`,
+    ]);
+  } catch (err) {
+    console.error('[logs] database error:', err?.message || err);
+    return new Response(JSON.stringify({ error: 'Database temporarily unavailable' }), {
+      status: 503,
+      headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+    });
   }
 
-  // Sort by timestamp descending (most recent first)
-  entries.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  const entries = rows.map((r) => ({
+    key: String(r.id),
+    sessionId: r.session_id,
+    message: r.message,
+    intent: r.intent,
+    timestamp: Number(r.ts),
+  }));
 
-  // Compute stats
-  const totalMessages = entries.length;
-  const sessionSet = new Set(entries.map((e) => e.sessionId));
-  const totalSessions = sessionSet.size;
-
-  // Messages today
-  const now = Date.now();
-  const startOfDay = now - (now % 86400000);
-  const messagesToday = entries.filter((e) => e.timestamp >= startOfDay).length;
-
-  // Top intents
-  const intentCounts = {};
-  for (const entry of entries) {
-    const intent = entry.intent || 'unknown';
-    intentCounts[intent] = (intentCounts[intent] || 0) + 1;
-  }
-  const topIntents = Object.entries(intentCounts)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10)
-    .map(([intent, count]) => ({ intent, count }));
+  const totalMessages = totals[0]?.total_messages || 0;
+  const totalSessions = totals[0]?.total_sessions || 0;
+  const messagesToday = totals[0]?.today || 0;
+  const topIntents = intentRows.map((r) => ({ intent: r.intent, count: r.count }));
 
   const response = {
     stats: {

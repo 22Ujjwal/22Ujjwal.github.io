@@ -1,7 +1,7 @@
 /**
  * Agentic Cover by Ujjwal — post data.
  * To publish a new post: add an object to the top of the POSTS array.
- * Dates are real publish dates. View counts live in Vercel KV (see api/views.js)
+ * Dates are real publish dates. View counts live in Postgres (see api/views.js)
  * and are never hardcoded here.
  */
 

@@ -1,219 +1,149 @@
-import { readFileSync } from 'fs';
+/**
+ * build-index.js
+ * Builds the chatbot knowledge base into a static module (lib/knowledge.js)
+ * that is bundled into the edge function. No Redis/KV involved: the knowledge
+ * base only changes when the repo changes, so it ships with the deploy and
+ * can never expire, be evicted, or disappear with an inactive database.
+ *
+ * - Re-embeds only when entity text changes (content hash check).
+ * - If embedding fails (no key, API down), keeps the existing committed
+ *   lib/knowledge.js so the deploy still succeeds.
+ */
+
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { createClient } from '@vercel/kv';
+import { createHash } from 'crypto';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
+const OUT_DIR = join(ROOT, 'lib');
+const OUT_FILE = join(OUT_DIR, 'knowledge.js');
+
+// Must match EMBEDDING_MODEL / EMBEDDING_DIM in api/chat.js
+const EMBEDDING_MODEL = 'gemini-embedding-001';
+const EMBEDDING_DIM = 768;
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const KV_REST_API_URL = process.env.KV_REST_API_URL;
-const KV_REST_API_TOKEN = process.env.KV_REST_API_TOKEN;
-
-if (!GEMINI_API_KEY) {
-  console.error('Missing GEMINI_API_KEY environment variable');
-  process.exit(1);
-}
-if (!KV_REST_API_URL || !KV_REST_API_TOKEN) {
-  console.error('Missing KV_REST_API_URL or KV_REST_API_TOKEN environment variable');
-  process.exit(1);
-}
-
-const kv = createClient({
-  url: KV_REST_API_URL,
-  token: KV_REST_API_TOKEN,
-});
-
-// --- Read data files ---
 
 function readJSON(relativePath) {
-  const fullPath = join(ROOT, relativePath);
-  const raw = readFileSync(fullPath, 'utf-8');
-  return JSON.parse(raw);
+  return JSON.parse(readFileSync(join(ROOT, relativePath), 'utf-8'));
 }
 
 function loadEntities() {
-  console.log('Reading entity files...');
-
-  const person = readJSON('data/entities/person.json');
-  const experiences = readJSON('data/entities/experiences.json');
-  const projects = readJSON('data/entities/projects.json');
-  const education = readJSON('data/entities/education.json');
-  const skills = readJSON('data/entities/skills.json');
-  const leadership = readJSON('data/entities/leadership.json');
-
-  // Normalize everything into a flat array of entities
   const entities = [];
-
-  // Person is a single object
-  entities.push({ ...person, _type: 'person' });
-
-  // Arrays
-  for (const e of experiences) entities.push({ ...e, _type: 'experience' });
-  for (const p of projects) entities.push({ ...p, _type: 'project' });
-  for (const ed of education) entities.push({ ...ed, _type: 'education' });
-  for (const l of leadership) entities.push({ ...l, _type: 'leadership' });
-
-  // Skills is a single object
-  entities.push({ ...skills, _type: 'skills' });
-
-  console.log(`Loaded ${entities.length} entities`);
+  entities.push({ ...readJSON('data/entities/person.json'), _type: 'person' });
+  for (const e of readJSON('data/entities/experiences.json')) entities.push({ ...e, _type: 'experience' });
+  for (const p of readJSON('data/entities/projects.json')) entities.push({ ...p, _type: 'project' });
+  for (const ed of readJSON('data/entities/education.json')) entities.push({ ...ed, _type: 'education' });
+  for (const l of readJSON('data/entities/leadership.json')) entities.push({ ...l, _type: 'leadership' });
+  entities.push({ ...readJSON('data/entities/skills.json'), _type: 'skills' });
+  if (existsSync(join(ROOT, 'data/entities/repos.json'))) {
+    for (const r of readJSON('data/entities/repos.json')) entities.push({ ...r, _type: 'repo' });
+  }
   return entities;
 }
 
-// --- Text representation for embedding ---
-
 function entityToText(entity) {
+  const props = entity.properties || {};
   switch (entity._type) {
-    case 'person': {
-      const props = entity.properties || {};
+    case 'person':
       return `${props.name || entity.label}. ${props.headline || ''}. ${props.summary || ''}`.trim();
-    }
-    case 'experience': {
-      const props = entity.properties || {};
-      const highlights = (props.highlights || []).join('. ');
-      return `Work experience: ${props.position || entity.label} at ${props.company || ''} (${props.duration || ''}). ${highlights}`.trim();
-    }
+    case 'experience':
+      return `Work experience: ${props.position || entity.label} at ${props.company || ''} (${props.duration || ''}). ${(props.highlights || []).join('. ')}`.trim();
     case 'project': {
-      const props = entity.properties || {};
       const tech = (props.tech || props.technologies || []).join(', ');
       return `Project: ${entity.label}. ${props.description || ''}. Technologies: ${tech}. Achievement: ${props.achievement || ''}`.trim();
     }
-    case 'education': {
-      const props = entity.properties || {};
-      const activities = props.activities ? `. ${props.activities}` : '';
-      return `${props.institution || entity.label}. ${props.degree || ''}${activities}`.trim();
-    }
-    case 'skills': {
-      const props = entity.properties || {};
-      const aiMl = (props.ai_ml || []).join(', ');
-      const dataCloud = (props.data_cloud || []).join(', ');
-      const programming = (props.programming || []).join(', ');
-      const infrastructure = (props.infrastructure || []).join(', ');
-      return `Technical skills: AI/ML: ${aiMl}. Data & Cloud: ${dataCloud}. Programming: ${programming}. Infrastructure: ${infrastructure}`.trim();
-    }
-    case 'leadership': {
-      const props = entity.properties || {};
-      const achievement = props.achievement ? `. ${props.achievement}` : '';
-      return `${props.position || entity.label} at ${props.organization || ''} (${props.duration || ''})${achievement}`.trim();
-    }
+    case 'education':
+      return `${props.institution || entity.label}. ${props.degree || ''}${props.activities ? `. ${props.activities}` : ''}`.trim();
+    case 'skills':
+      return `Technical skills: AI/ML: ${(props.ai_ml || []).join(', ')}. Data & Cloud: ${(props.data_cloud || []).join(', ')}. Programming: ${(props.programming || []).join(', ')}. Infrastructure: ${(props.infrastructure || []).join(', ')}`.trim();
+    case 'leadership':
+      return `${props.position || entity.label} at ${props.organization || ''} (${props.duration || ''})${props.achievement ? `. ${props.achievement}` : ''}`.trim();
+    case 'repo':
+      return `GitHub repository: ${entity.label}. ${props.description || ''}. Language: ${props.language || ''}. Topics: ${(props.topics || []).join(', ')}. ${(props.readme_excerpt || '').slice(0, 500)}`.trim();
     default:
       return entity.label || entity.id || '';
   }
 }
 
-// --- Gemini batch embedding ---
-
 async function batchEmbed(texts) {
-  console.log(`Embedding ${texts.length} texts via Gemini text-embedding-004...`);
-
-  const BATCH_SIZE = 100;
-  const allEmbeddings = [];
-
-  for (let i = 0; i < texts.length; i += BATCH_SIZE) {
-    const batch = texts.slice(i, i + BATCH_SIZE);
-    const requests = batch.map((text) => ({
-      model: 'models/gemini-embedding-001',
+  const out = [];
+  for (let i = 0; i < texts.length; i += 100) {
+    const requests = texts.slice(i, i + 100).map((text) => ({
+      model: `models/${EMBEDDING_MODEL}`,
       content: { parts: [{ text }] },
+      outputDimensionality: EMBEDDING_DIM,
     }));
-
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:batchEmbedContents?key=${GEMINI_API_KEY}`;
-
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ requests }),
-    });
-
-    if (!response.ok) {
-      const errBody = await response.text();
-      throw new Error(`Gemini embedding API error (${response.status}): ${errBody}`);
-    }
-
-    const data = await response.json();
-    const embeddings = data.embeddings.map((e) => e.values);
-    allEmbeddings.push(...embeddings);
-
-    console.log(`  Embedded batch ${Math.floor(i / BATCH_SIZE) + 1}/${Math.ceil(texts.length / BATCH_SIZE)}`);
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${EMBEDDING_MODEL}:batchEmbedContents?key=${GEMINI_API_KEY}`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requests }) }
+    );
+    if (!res.ok) throw new Error(`Gemini embedding API error (${res.status}): ${await res.text()}`);
+    const data = await res.json();
+    // Round to keep the bundle small; cosine similarity is unaffected in practice
+    out.push(...data.embeddings.map((e) => e.values.map((v) => Math.round(v * 1e5) / 1e5)));
   }
-
-  return allEmbeddings;
+  return out;
 }
 
-// --- Store in Vercel KV ---
-
-async function storeInKV(entities, embeddings, edges, intents) {
-  console.log('Storing data in Vercel KV...');
-
-  // Store each entity with its embedding
-  const embeddingIndex = [];
-
-  for (let i = 0; i < entities.length; i++) {
-    const entity = entities[i];
-    const embedding = embeddings[i];
-    const id = entity.id;
-
-    // Remove internal _type field before storing
-    const { _type, ...entityData } = entity;
-
-    const value = { ...entityData, embedding };
-    await kv.set(`entity:${id}`, JSON.stringify(value));
-    embeddingIndex.push([id, embedding]);
-
-    console.log(`  Stored entity:${id}`);
-  }
-
-  // Store embedding index
-  await kv.set('embedding_index', JSON.stringify(embeddingIndex));
-  console.log(`  Stored embedding_index (${embeddingIndex.length} entries)`);
-
-  // Store edges
-  await kv.set('edges', JSON.stringify(edges));
-  console.log(`  Stored edges (${edges.length} entries)`);
-
-  // Store intents
-  await kv.set('intents', JSON.stringify(intents));
-  console.log(`  Stored intents`);
+function readExistingHash() {
+  if (!existsSync(OUT_FILE)) return null;
+  const m = readFileSync(OUT_FILE, 'utf-8').match(/^\/\/ hash: (\w+)/m);
+  return m ? m[1] : null;
 }
-
-// --- Main ---
 
 async function main() {
-  console.log('=== Build Index: Starting ===\n');
+  console.log('=== Build Index: Starting ===');
 
-  // 1. Load entities
   const entities = loadEntities();
-
-  // 2. Load edges
-  console.log('Reading edges.json...');
   const edges = readJSON('data/edges.json');
-  console.log(`Loaded ${edges.length} edges`);
-
-  // 3. Load intents
-  console.log('Reading intents.json...');
   const intents = readJSON('data/intents.json');
-  console.log(`Loaded intents (${Object.keys(intents).length} intent types)`);
+  const texts = entities.map(entityToText);
+  console.log(`Loaded ${entities.length} entities, ${edges.length} edges, ${Object.keys(intents).length} intents`);
 
-  // 4. Generate text representations
-  console.log('\nGenerating text representations...');
-  const texts = entities.map((e) => entityToText(e));
-  for (let i = 0; i < entities.length; i++) {
-    console.log(`  [${entities[i].id}]: "${texts[i].slice(0, 80)}..."`);
+  const hash = createHash('sha256')
+    .update(JSON.stringify({ EMBEDDING_MODEL, EMBEDDING_DIM, entities, edges, intents, texts }))
+    .digest('hex')
+    .slice(0, 16);
+
+  if (readExistingHash() === hash) {
+    console.log('Knowledge base unchanged; keeping lib/knowledge.js');
+    return;
   }
 
-  // 5. Batch embed
-  console.log('');
-  const embeddings = await batchEmbed(texts);
-  console.log(`Received ${embeddings.length} embeddings (dim=${embeddings[0].length})\n`);
+  if (!GEMINI_API_KEY) {
+    console.warn('WARNING: GEMINI_API_KEY not set; keeping existing lib/knowledge.js (may be stale)');
+    return;
+  }
 
-  // 6. Store in KV
-  await storeInKV(entities, embeddings, edges, intents);
+  let embeddings;
+  try {
+    embeddings = await batchEmbed(texts);
+  } catch (err) {
+    console.warn(`WARNING: embedding failed, keeping existing lib/knowledge.js: ${err.message}`);
+    return;
+  }
 
-  console.log('\n=== Build Index: Complete ===');
+  const byId = {};
+  const embeddingIndex = [];
+  entities.forEach((entity, i) => {
+    const { _type, ...data } = entity;
+    byId[entity.id] = data;
+    embeddingIndex.push([entity.id, embeddings[i]]);
+  });
+
+  mkdirSync(OUT_DIR, { recursive: true });
+  writeFileSync(
+    OUT_FILE,
+    `// hash: ${hash}\n// GENERATED by scripts/build-index.js. Do not edit; edit data/ and run \`npm run build\`.\n` +
+      `export default ${JSON.stringify({ embeddingDim: EMBEDDING_DIM, entities: byId, embeddingIndex, edges, intents })};\n`
+  );
+  console.log(`Wrote lib/knowledge.js (${entities.length} entities, dim=${EMBEDDING_DIM})`);
 }
 
 main().catch((err) => {
-  console.error('Build index failed:', err);
-  process.exit(1);
+  // Never fail the deploy over the index; the committed file is the fallback
+  console.error('Build index error (continuing with existing lib/knowledge.js):', err);
 });

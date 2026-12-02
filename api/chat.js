@@ -2,9 +2,13 @@
  * Portfolio Chatbot Edge Function
  * Vercel Edge Runtime - uses Web APIs only (no Node.js APIs)
  *
- * Handles RAG-based chat with intent classification, Vercel KV for
- * rate limiting + entity retrieval, and Gemini 2.5 Flash streaming.
+ * Handles RAG-based chat with intent classification, a bundled knowledge
+ * base (lib/knowledge.js, generated at build time) for entity retrieval,
+ * Postgres (Neon, lib/db.js) for rate limiting, logs and leads, and Gemini streaming.
  */
+
+import KNOWLEDGE from '../lib/knowledge.js';
+import { getSql, hashValue, hitRateLimit, withTimeout } from '../lib/db.js';
 
 export const config = { runtime: 'edge' };
 
@@ -14,9 +18,13 @@ export const config = { runtime: 'edge' };
 
 const RATE_LIMIT_MAX = 15;
 const RATE_LIMIT_WINDOW_SEC = 60;
+// Don't make visitors wait on a cold database: past this, allow the request
+const RATE_LIMIT_TIMEOUT_MS = 800;
+const CHAT_LOG_RETENTION_DAYS = 90;
 
 const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const EMBEDDING_MODEL = 'gemini-embedding-001';
+const EMBEDDING_DIM = KNOWLEDGE.embeddingDim; // must match the build-time index
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
 const CORS_HEADERS = {
@@ -33,7 +41,8 @@ const OWNER_EMAIL = 'ujjwalgupta2294@gmail.com';
 // ---------------------------------------------------------------------------
 
 const INTENT_PATTERNS = [
-  { intent: 'about', patterns: [/\b(who|about|introduce|yourself|ujjwal)\b/i] },
+  // Only general "who is he" questions; "tell me about <specific thing>" goes to search
+  { intent: 'about', patterns: [/\bwho('s| is| are)\b/i, /\b(introduce|yourself)\b/i, /\babout (ujjwal|him|you)\s*[?.!]*$/i, /^\s*ujjwal\s*[?.!]*$/i] },
   { intent: 'skills', patterns: [/\b(skills?|tech|technologies|stack|tools?|languages?|frameworks?)\b/i] },
   { intent: 'projects', patterns: [/\b(projects?|portfolio|built|created|developed|work)\b/i] },
   { intent: 'experience', patterns: [/\b(experience|work(ed)?|job|intern|company|companies|role)\b/i] },
@@ -45,7 +54,7 @@ const INTENT_PATTERNS = [
 ];
 
 // ---------------------------------------------------------------------------
-// Static fallback responses (used when KV is unavailable)
+// Static fallback responses (used when retrieval finds nothing)
 // ---------------------------------------------------------------------------
 
 const STATIC_RESPONSES = {
@@ -157,9 +166,15 @@ function buildSystemPrompt(contextEntities, message, history) {
 
   const recruiter = detectRecruiterBehavior(message, history);
   const isJailbreak = detectJailbreak(message);
+  const sharedEmail = [message, ...(history || []).filter((m) => m.role === 'user').map((m) => m.text || '')]
+    .some((text) => EMAIL_REGEX.test(text));
 
   let recruiterDirective = '';
-  if (recruiter.triggered) {
+  if (sharedEmail) {
+    recruiterDirective = `
+EMAIL ALREADY SHARED:
+The user has already shared their email in this conversation, and Ujjwal has been notified with the chat. Do NOT ask for their email again. If they just shared it, briefly thank them and confirm Ujjwal will reach out, then answer anything else they asked.`;
+  } else if (recruiter.triggered) {
     recruiterDirective = `
 RECRUITER MODE ACTIVE:
 The user appears to be seriously interested (${recruiter.messageCount} messages exchanged, recruiter signals detected).
@@ -200,76 +215,20 @@ ${contextBlock}`;
 }
 
 // ---------------------------------------------------------------------------
-// Vercel KV helpers (REST API via fetch)
-// ---------------------------------------------------------------------------
-
-function kvHeaders() {
-  return {
-    Authorization: `Bearer ${process.env.KV_REST_API_TOKEN}`,
-    'Content-Type': 'application/json',
-  };
-}
-
-async function kvGet(key) {
-  const url = `${process.env.KV_REST_API_URL}/get/${encodeURIComponent(key)}`;
-  const res = await fetch(url, { headers: kvHeaders() });
-  if (!res.ok) return null;
-  const data = await res.json();
-  return data.result ? JSON.parse(data.result) : null;
-}
-
-async function kvSet(key, value, ttlSec) {
-  const args = ttlSec ? ['EX', ttlSec] : [];
-  const url = `${process.env.KV_REST_API_URL}`;
-  const body = JSON.stringify(['SET', key, JSON.stringify(value), ...args]);
-  await fetch(url, { method: 'POST', headers: kvHeaders(), body });
-}
-
-async function kvIncr(key) {
-  const url = `${process.env.KV_REST_API_URL}`;
-  const body = JSON.stringify(['INCR', key]);
-  const res = await fetch(url, { method: 'POST', headers: kvHeaders(), body });
-  if (!res.ok) return null;
-  const data = await res.json();
-  return data.result;
-}
-
-async function kvExpire(key, ttlSec) {
-  const url = `${process.env.KV_REST_API_URL}`;
-  const body = JSON.stringify(['EXPIRE', key, ttlSec]);
-  await fetch(url, { method: 'POST', headers: kvHeaders(), body });
-}
-
-async function kvMget(keys) {
-  const url = `${process.env.KV_REST_API_URL}`;
-  const body = JSON.stringify(['MGET', ...keys]);
-  const res = await fetch(url, { method: 'POST', headers: kvHeaders(), body });
-  if (!res.ok) return [];
-  const data = await res.json();
-  return (data.result || []).map((v) => (v ? JSON.parse(v) : null)).filter(Boolean);
-}
-
-// ---------------------------------------------------------------------------
-// Rate limiter (Vercel KV backed, sliding window counter)
+// Rate limiter (Postgres-backed fixed window, fail-open)
 // ---------------------------------------------------------------------------
 
 async function checkRateLimit(ip) {
-  if (!process.env.KV_REST_API_URL || !process.env.KV_REST_API_TOKEN) {
-    // KV not configured - allow request (no enforcement)
-    return { allowed: true, remaining: RATE_LIMIT_MAX };
-  }
+  const sql = getSql();
+  if (!sql) return { allowed: true, remaining: RATE_LIMIT_MAX };
 
-  const key = `ratelimit:${ip}`;
   try {
-    const count = await kvIncr(key);
-    if (count === 1) {
-      // First request in window - set TTL
-      await kvExpire(key, RATE_LIMIT_WINDOW_SEC);
-    }
-    const allowed = count <= RATE_LIMIT_MAX;
-    return { allowed, remaining: Math.max(0, RATE_LIMIT_MAX - count) };
+    const key = `chat:${await hashValue(ip)}`;
+    const count = await withTimeout(hitRateLimit(sql, key, RATE_LIMIT_WINDOW_SEC), RATE_LIMIT_TIMEOUT_MS, null);
+    if (count === null) return { allowed: true, remaining: RATE_LIMIT_MAX };
+    return { allowed: count <= RATE_LIMIT_MAX, remaining: Math.max(0, RATE_LIMIT_MAX - count) };
   } catch {
-    // KV failure - allow the request gracefully
+    // Database failure - allow the request gracefully
     return { allowed: true, remaining: RATE_LIMIT_MAX };
   }
 }
@@ -289,17 +248,15 @@ function classifyIntent(message) {
 }
 
 // ---------------------------------------------------------------------------
-// Entity retrieval from KV
+// Entity retrieval from the bundled knowledge base
 // ---------------------------------------------------------------------------
 
-async function fetchEntitiesByIntent(intent) {
-  // Get the intents mapping to find which entity IDs belong to this intent
-  const intentsMap = await kvGet('intents');
-  if (!intentsMap || !intentsMap[intent]) return [];
+function getEntities(ids) {
+  return ids.map((id) => KNOWLEDGE.entities[id]).filter(Boolean);
+}
 
-  const entityIds = intentsMap[intent];
-  const keys = entityIds.map((id) => `entity:${id}`);
-  return kvMget(keys);
+function fetchEntitiesByIntent(intent) {
+  return getEntities(KNOWLEDGE.intents[intent] || []);
 }
 
 // ---------------------------------------------------------------------------
@@ -314,6 +271,7 @@ async function getQueryEmbedding(text) {
     body: JSON.stringify({
       model: `models/${EMBEDDING_MODEL}`,
       content: { parts: [{ text }] },
+      outputDimensionality: EMBEDDING_DIM,
     }),
   });
   if (!res.ok) return null;
@@ -335,14 +293,9 @@ function cosineSimilarity(a, b) {
 
 async function semanticSearch(message) {
   try {
-    const [queryEmbedding, embeddingIndex] = await Promise.all([
-      getQueryEmbedding(message),
-      kvGet('embedding_index'),
-    ]);
-
-    if (!queryEmbedding || !embeddingIndex || !Array.isArray(embeddingIndex)) {
-      return [];
-    }
+    const queryEmbedding = await getQueryEmbedding(message);
+    const embeddingIndex = KNOWLEDGE.embeddingIndex;
+    if (!queryEmbedding) return [];
 
     // Index format: [[id, embedding_vector], ...]
     const scored = embeddingIndex.map(([id, embedding]) => ({
@@ -356,10 +309,7 @@ async function semanticSearch(message) {
 
     if (topIds.length === 0) return [];
 
-    // Fetch entity data for top IDs
-    const keys = topIds.map((id) => `entity:${id}`);
-    const entities = await kvMget(keys);
-    return entities;
+    return getEntities(topIds);
   } catch {
     return [];
   }
@@ -421,7 +371,7 @@ async function streamGeminiResponse(systemPrompt, history, userMessage) {
 }
 
 // ---------------------------------------------------------------------------
-// Lead capture — email detection, KV storage, Resend notification
+// Lead capture — email detection, Postgres storage, Resend notification
 // ---------------------------------------------------------------------------
 
 function extractEmailFromMessage(message) {
@@ -429,29 +379,28 @@ function extractEmailFromMessage(message) {
   return match ? match[0].toLowerCase() : null;
 }
 
-async function isLeadAlreadyNotified(email) {
-  const result = await kvGet(`lead:email:${email}`);
-  return result !== null;
-}
-
-async function saveLeadToKV(sessionId, email, history, currentMessage) {
-  const payload = {
-    email,
-    sessionId,
-    capturedAt: new Date().toISOString(),
-    chatHistory: [...history, { role: 'user', text: currentMessage }],
-  };
-  // Store by email (dedup key, 30 days) and by session (for logs viewer)
-  await Promise.all([
-    kvSet(`lead:email:${email}`, payload, 60 * 60 * 24 * 30),
-    kvSet(`lead:session:${sessionId}`, payload, 60 * 60 * 24 * 30),
-  ]);
+/**
+ * Record the lead and claim the right to notify. Returns true if the owner
+ * hasn't been notified about this email yet (so we should send the email).
+ */
+async function claimLead(sql, sessionId, email, history, currentMessage) {
+  const chatHistory = JSON.stringify([...history, { role: 'user', text: currentMessage }]);
+  const rows = await sql`
+    INSERT INTO leads (email, session_id, chat_history)
+    VALUES (${email}, ${sessionId}, ${chatHistory}::jsonb)
+    ON CONFLICT (email) DO UPDATE SET
+      session_id = EXCLUDED.session_id,
+      chat_history = EXCLUDED.chat_history,
+      captured_at = now()
+    WHERE leads.notified_at IS NULL
+    RETURNING email`;
+  return rows.length > 0;
 }
 
 async function sendLeadNotificationEmail(email, history, currentMessage) {
   if (!process.env.RESEND_API_KEY) {
     console.error('[Lead] RESEND_API_KEY is not set');
-    return;
+    return false;
   }
 
   const chatLog = [...history, { role: 'user', text: currentMessage }]
@@ -488,9 +437,10 @@ async function sendLeadNotificationEmail(email, history, currentMessage) {
   const resBody = await res.json().catch(() => ({}));
   if (!res.ok) {
     console.error('[Lead] Resend API error:', res.status, JSON.stringify(resBody));
-  } else {
-    console.log('[Lead] Email sent successfully, id:', resBody.id);
+    return false;
   }
+  console.log('[Lead] Email sent successfully, id:', resBody.id);
+  return true;
 }
 
 function handleLeadCapture(sessionId, message, history) {
@@ -498,20 +448,15 @@ function handleLeadCapture(sessionId, message, history) {
   if (!email || email === OWNER_EMAIL) return; // ignore if no email or it's your own
   if (!process.env.RESEND_API_KEY) return; // no point continuing without email service
 
-  const kvReady = !!(process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN);
+  const sql = getSql();
 
-  // Fire-and-forget: check dedup (if KV available), notify, then mark as done
+  // Fire-and-forget: record lead (dedup by email), notify, then mark as notified
   (async () => {
     try {
-      if (kvReady) {
-        const alreadyNotified = await isLeadAlreadyNotified(email);
-        if (alreadyNotified) return;
-      }
-      // Send email first — only mark as notified after success
-      await sendLeadNotificationEmail(email, history, message);
-      if (kvReady) {
-        await saveLeadToKV(sessionId, email, history, message);
-      }
+      if (sql && !(await claimLead(sql, sessionId, email, history, message))) return;
+      // Only mark as notified after the email actually went out
+      const sent = await sendLeadNotificationEmail(email, history, message);
+      if (sql && sent) await sql`UPDATE leads SET notified_at = now() WHERE email = ${email}`;
     } catch (e) {
       console.error('[Lead] handleLeadCapture error:', e?.message || e);
     }
@@ -523,14 +468,16 @@ function handleLeadCapture(sessionId, message, history) {
 // ---------------------------------------------------------------------------
 
 function logChat(sessionId, message, intent) {
-  if (!process.env.KV_REST_API_URL || !process.env.KV_REST_API_TOKEN) return;
-
-  const timestamp = Date.now();
-  const key = `chat:${sessionId}:${timestamp}`;
-  const payload = { message, intent, timestamp };
+  const sql = getSql();
+  if (!sql) return;
 
   // Fire and forget - don't await
-  kvSet(key, payload, 86400).catch(() => {});
+  sql`INSERT INTO chat_logs (session_id, message, intent) VALUES (${sessionId}, ${message}, ${intent})`
+    .catch(() => {});
+  if (Math.random() < 0.01) {
+    sql`DELETE FROM chat_logs WHERE created_at < now() - make_interval(days => ${CHAT_LOG_RETENTION_DAYS})`
+      .catch(() => {});
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -632,22 +579,20 @@ export default async function handler(request) {
 
   // Retrieve context entities
   let contextEntities = [];
-  const kvAvailable = process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN;
-
-  if (kvAvailable) {
-    try {
-      if (intent) {
-        contextEntities = await fetchEntitiesByIntent(intent);
-      } else {
-        contextEntities = await semanticSearch(message);
-      }
-    } catch {
-      // KV failure - fall through to static fallback
-    }
+  try {
+    // Intent gives the broad set; semantic search adds the specific thing asked about
+    const semantic = await semanticSearch(message);
+    const byIntent = intent ? fetchEntitiesByIntent(intent) : [];
+    const seen = new Set();
+    contextEntities = [...semantic.slice(0, 3), ...byIntent, ...semantic.slice(3)]
+      .filter((e) => e && !seen.has(e.id) && seen.add(e.id))
+      .slice(0, 12);
+  } catch {
+    // Retrieval failure - fall through to static fallback
   }
 
-  // If KV returned nothing and intent is known, use static fallback directly
-  if (contextEntities.length === 0 && intent && !kvAvailable) {
+  // If retrieval returned nothing and intent is known, use static fallback directly
+  if (contextEntities.length === 0 && intent) {
     const fallbackText = STATIC_RESPONSES[intent] || STATIC_RESPONSES.unknown;
     return new Response(
       JSON.stringify({ text: fallbackText, intent, source: 'static' }),
