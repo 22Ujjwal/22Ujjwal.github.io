@@ -41,7 +41,40 @@ function loadEntities() {
   if (existsSync(join(ROOT, 'data/entities/repos.json'))) {
     for (const r of readJSON('data/entities/repos.json')) entities.push({ ...r, _type: 'repo' });
   }
+  entities.push(...loadMemoryContext());
   return entities;
+}
+
+/**
+ * memory_context.md holds the deep story behind each role and project.
+ * Split it into one retrievable chunk per section so the chatbot can pull
+ * exactly the part a question is about. (The file itself is never served.)
+ */
+function loadMemoryContext() {
+  const path = join(ROOT, 'memory_context.md');
+  if (!existsSync(path)) return [];
+  const chunks = [];
+  let heading = null;
+  let body = [];
+  const flush = () => {
+    const text = body.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^-{3,}$/gm, '').trim();
+    if (heading && text) {
+      const label = heading.replace(/^#+\s*/, '').replace(/\s+[—–]\s+/g, ': ');
+      const id = 'doc:' + label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+      chunks.push({ id, type: 'doc', label, properties: { text }, _type: 'doc' });
+    }
+  };
+  for (const line of readFileSync(path, 'utf-8').split('\n')) {
+    if (/^#{2,3} /.test(line)) {
+      flush();
+      heading = line;
+      body = [];
+    } else if (heading) {
+      body.push(line);
+    }
+  }
+  flush();
+  return chunks;
 }
 
 function entityToText(entity) {
@@ -61,6 +94,8 @@ function entityToText(entity) {
       return `Technical skills: AI/ML: ${(props.ai_ml || []).join(', ')}. Data & Cloud: ${(props.data_cloud || []).join(', ')}. Programming: ${(props.programming || []).join(', ')}. Infrastructure: ${(props.infrastructure || []).join(', ')}`.trim();
     case 'leadership':
       return `${props.position || entity.label} at ${props.organization || ''} (${props.duration || ''})${props.achievement ? `. ${props.achievement}` : ''}`.trim();
+    case 'doc':
+      return `${entity.label}. ${props.text}`;
     case 'repo':
       return `GitHub repository: ${entity.label}. ${props.description || ''}. Language: ${props.language || ''}. Topics: ${(props.topics || []).join(', ')}. ${(props.readme_excerpt || '').slice(0, 500)}`.trim();
     default:

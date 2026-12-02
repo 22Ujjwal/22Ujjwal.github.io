@@ -45,3 +45,6 @@ next-env.d.ts
 
 # for reference https://help.github.com/articles/ignoring-files/ about ignoring files.
 .env*
+
+# build output (scripts/build-static.js)
+/public

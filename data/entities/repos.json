@@ -1,18 +1,5 @@
 [
   {
-    "id": "repo:llm_response_quality_check",
-    "type": "repo",
-    "label": "llm_response_quality_check",
-    "properties": {
-      "description": "Predicting LLM Knowledge Performance from Reasoning Benchmarks: A From-Scratch Logistic Regression Approach",
-      "url": "https://github.com/22Ujjwal/llm_response_quality_check",
-      "language": "Python",
-      "stars": 0,
-      "topics": [],
-      "readme_excerpt": "# Reasoning vs Memorization Classifier\n## by Ujjwal Gupta 🫡\n\n## Report\n\nFull project report (PDF): [Ujjwal_Gupta_ML_report.pdf](Ujjwal_Gupta_ML_report.pdf)\n\n---\n\nLLMs get benchmarked constantly, but high scores don't always mean the model is actually reasoning.\nThis project asks a real question: can a model's reasoning benchmark performance predict how well\nit does on GPQA (a graduate-level knowledge benchmark)?\n\nWe build a binary classifier to answer exactly that. No data leakage, no shortcuts"
-    }
-  },
-  {
     "id": "repo:saving_water",
     "type": "repo",
     "label": "saving_water",
@@ -23,6 +10,19 @@
       "stars": 4,
       "topics": [],
       "readme_excerpt": "# Pluvial - Overall Winner 🏆\n### Automated Water-Reuse Prospecting Engine - HackSMU 2026\n\nBuilt for **Grundfos**. Identifies commercial and industrial buildings across the continental US that are strong candidates for rainwater harvesting systems, ranked by opportunity score and visualized on an interactive national map.\n\n---\n\n## The Problem\n\nFinding the right buildings for water-reuse systems is a manual, expensive prospecting problem. Sales teams rely on gut instinct and cold outreach across "
+    }
+  },
+  {
+    "id": "repo:llm_response_quality_check",
+    "type": "repo",
+    "label": "llm_response_quality_check",
+    "properties": {
+      "description": "Predicting LLM Knowledge Performance from Reasoning Benchmarks: A From-Scratch Logistic Regression Approach",
+      "url": "https://github.com/22Ujjwal/llm_response_quality_check",
+      "language": "Python",
+      "stars": 0,
+      "topics": [],
+      "readme_excerpt": "# Reasoning vs Memorization Classifier\n## by Ujjwal Gupta 🫡\n\n## Report\n\nFull project report (PDF): [Ujjwal_Gupta_ML_report.pdf](Ujjwal_Gupta_ML_report.pdf)\n\n---\n\nLLMs get benchmarked constantly, but high scores don't always mean the model is actually reasoning.\nThis project asks a real question: can a model's reasoning benchmark performance predict how well\nit does on GPQA (a graduate-level knowledge benchmark)?\n\nWe build a binary classifier to answer exactly that. No data leakage, no shortcuts"
     }
   },
   {

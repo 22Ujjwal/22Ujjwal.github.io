@@ -48,8 +48,8 @@
     "proj:dj-bestie"
   ],
   "repos": [
-    "repo:llm_response_quality_check",
     "repo:saving_water",
+    "repo:llm_response_quality_check",
     "repo:Alpha_pizza_base",
     "repo:AA_hacks_slides",
     "repo:Airline_Crew_Sequence",

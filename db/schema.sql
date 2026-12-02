@@ -42,3 +42,27 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   count        integer NOT NULL,
   window_start timestamptz NOT NULL
 );
+
+-- Live handoff: visitor asks to reach Ujjwal, agent emails him a reply link,
+-- and both sides chat through these tables (polled by the site and live.html).
+CREATE TABLE IF NOT EXISTS handoffs (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  session_id       text NOT NULL,
+  owner_key_hash   text NOT NULL,
+  summary          text NOT NULL,
+  transcript       jsonb NOT NULL DEFAULT '[]'::jsonb,
+  status           text NOT NULL DEFAULT 'waiting',  -- waiting | live | ended
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  owner_seen_at    timestamptz,
+  last_notified_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS handoffs_created_at_idx ON handoffs (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS handoff_messages (
+  id         bigserial PRIMARY KEY,
+  handoff_id uuid NOT NULL REFERENCES handoffs(id) ON DELETE CASCADE,
+  author     text NOT NULL CHECK (author IN ('visitor', 'owner')),
+  body       text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS handoff_messages_handoff_idx ON handoff_messages (handoff_id, id);

@@ -185,21 +185,21 @@
     ]
   },
   {
-    "from": "repo:llm_response_quality_check",
-    "to": "skills:all",
-    "relation": "DEMONSTRATES",
-    "weight": 0.8,
-    "skills": [
-      "Python"
-    ]
-  },
-  {
     "from": "repo:saving_water",
     "to": "skills:all",
     "relation": "DEMONSTRATES",
     "weight": 0.8,
     "skills": [
       "TypeScript"
+    ]
+  },
+  {
+    "from": "repo:llm_response_quality_check",
+    "to": "skills:all",
+    "relation": "DEMONSTRATES",
+    "weight": 0.8,
+    "skills": [
+      "Python"
     ]
   },
   {
