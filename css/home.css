@@ -746,3 +746,153 @@ body.home-v2 footer {
         display: none;
     }
 }
+
+/* ------------------------------------------------------------------ */
+/* Live handoff: ping Ujjwal, agent trace, live replies                */
+/* ------------------------------------------------------------------ */
+
+body.home-v2 .handoff-bar {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin-top: 0.15rem;
+}
+
+body.home-v2 .handoff-btn,
+body.home-v2 .handoff-end {
+    font-family: var(--mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.02em;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+body.home-v2 .handoff-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.25rem 0.65rem;
+    color: var(--ink);
+    background: var(--acc-dim);
+    border: 1px solid rgba(124, 140, 255, 0.45);
+}
+
+body.home-v2 .handoff-btn:hover:not(:disabled) {
+    background: rgba(124, 140, 255, 0.3);
+    border-color: var(--acc);
+}
+
+body.home-v2 .handoff-btn:disabled {
+    cursor: default;
+    opacity: 0.85;
+}
+
+body.home-v2 .handoff-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--acc);
+}
+
+body.home-v2 .handoff-btn.waiting .handoff-dot {
+    background: #ffd60a;
+    animation: handoffPulse 1.6s infinite;
+}
+
+body.home-v2 .handoff-btn.live .handoff-dot {
+    background: #30d158;
+    animation: handoffPulse 2s infinite;
+}
+
+@keyframes handoffPulse {
+    0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.45); }
+    70% { box-shadow: 0 0 0 6px rgba(255, 255, 255, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+}
+
+body.home-v2 .handoff-end {
+    padding: 0.2rem 0.3rem;
+    color: var(--ink-faint);
+    background: none;
+    border: none;
+    text-decoration: underline;
+}
+
+body.home-v2 .handoff-end:hover {
+    color: var(--ink-soft);
+}
+
+/* Agent trace: the steps the agent takes to reach Ujjwal */
+body.home-v2 .agent-trace {
+    align-self: stretch;
+    margin: 0.4rem 0 0.7rem;
+    padding: 0.65rem 0.8rem;
+    border: 1px dashed rgba(124, 140, 255, 0.4);
+    border-radius: 12px;
+    background: rgba(124, 140, 255, 0.06);
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    line-height: 1.6;
+    color: var(--ink-soft);
+    animation: messageAppear 0.3s ease-out;
+}
+
+body.home-v2 .agent-trace .trace-head {
+    color: var(--acc);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 0.62rem;
+    margin-bottom: 0.3rem;
+}
+
+body.home-v2 .agent-trace .trace-step {
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+}
+
+body.home-v2 .agent-trace .trace-icon {
+    width: 1rem;
+    flex: 0 0 1rem;
+    text-align: center;
+}
+
+body.home-v2 .agent-trace .trace-step.done .trace-icon { color: #30d158; }
+body.home-v2 .agent-trace .trace-step.fail .trace-icon { color: #ff453a; }
+body.home-v2 .agent-trace .trace-step.pending .trace-icon { color: #ffd60a; animation: tracePulse 1.2s infinite; }
+body.home-v2 .agent-trace .trace-ms { color: var(--ink-faint); margin-left: auto; }
+
+@keyframes tracePulse {
+    50% { opacity: 0.3; }
+}
+
+/* Replies typed by Ujjwal himself */
+body.home-v2 .live-label {
+    align-self: flex-start;
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: #30d158;
+    margin: 0.3rem 0 0.15rem 0.5rem;
+}
+
+body.home-v2 .message.owner .message-content {
+    background: #1f3a2a;
+    border: 1px solid rgba(48, 209, 88, 0.35);
+}
+
+body.home-v2 .message.owner .message-content::before,
+body.home-v2 .message.owner .message-content::after {
+    display: none;
+}
+
+body.home-v2 .system-note {
+    align-self: center;
+    text-align: center;
+    max-width: 90%;
+    font-family: var(--mono);
+    font-size: 0.66rem;
+    color: var(--ink-faint);
+    margin: 0.4rem 0;
+    animation: messageAppear 0.3s ease-out;
+}

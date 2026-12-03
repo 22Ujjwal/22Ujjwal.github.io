@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>Live chat — Ujjwal</title>
+    <link rel="icon" type="image/png" href="images/Dp_sticker.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --ink: #f2f2ef;
+            --ink-soft: rgba(242, 242, 239, 0.72);
+            --ink-faint: rgba(242, 242, 239, 0.45);
+            --coal: #0a0b0e;
+            --hairline: rgba(242, 242, 239, 0.14);
+            --acc: #7c8cff;
+            --blue: #0a84ff;
+            --gray: #3a3a3c;
+            --green: #30d158;
+            --mono: 'IBM Plex Mono', ui-monospace, monospace;
+        }
+        * { box-sizing: border-box; }
+        html, body { height: 100%; margin: 0; }
+        body {
+            background: var(--coal);
+            color: var(--ink);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            padding: calc(env(safe-area-inset-top) + 12px) 16px 12px;
+            border-bottom: 1px solid var(--hairline);
+            background: rgba(16, 16, 18, 0.95);
+        }
+        .eyebrow {
+            font-family: var(--mono);
+            font-size: 11px;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--acc);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .pulse {
+            width: 8px; height: 8px; border-radius: 50%;
+            background: var(--green);
+            box-shadow: 0 0 0 0 rgba(48, 209, 88, 0.6);
+            animation: pulse 2s infinite;
+        }
+        .pulse.off { background: var(--ink-faint); animation: none; }
+        @keyframes pulse {
+            70% { box-shadow: 0 0 0 8px rgba(48, 209, 88, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(48, 209, 88, 0); }
+        }
+        #summary {
+            margin: 8px 0 0;
+            font-size: 15px;
+            line-height: 1.4;
+            color: var(--ink);
+        }
+        main {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .divider {
+            align-self: center;
+            font-family: var(--mono);
+            font-size: 11px;
+            color: var(--ink-faint);
+            margin: 10px 0;
+            text-align: center;
+        }
+        .msg {
+            max-width: 80%;
+            padding: 8px 13px;
+            border-radius: 18px;
+            font-size: 15px;
+            line-height: 1.35;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        .msg.visitor { align-self: flex-start; background: var(--gray); }
+        .msg.owner { align-self: flex-end; background: var(--blue); }
+        .msg.history { opacity: 0.55; font-size: 13px; }
+        .msg.history.bot { align-self: flex-end; background: #2a2a2e; }
+        .label {
+            font-family: var(--mono);
+            font-size: 10px;
+            color: var(--ink-faint);
+            margin: 6px 4px 0;
+        }
+        .label.right { align-self: flex-end; }
+        footer {
+            padding: 10px 12px calc(env(safe-area-inset-bottom) + 10px);
+            border-top: 1px solid var(--hairline);
+            background: #101012;
+            display: flex;
+            gap: 8px;
+            align-items: flex-end;
+        }
+        textarea {
+            flex: 1;
+            resize: none;
+            background: transparent;
+            color: var(--ink);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 20px;
+            padding: 9px 14px;
+            font: inherit;
+            font-size: 16px; /* prevents iOS zoom on focus */
+            max-height: 120px;
+            outline: none;
+        }
+        textarea:focus { border-color: rgba(255, 255, 255, 0.4); }
+        button {
+            border: 0;
+            border-radius: 999px;
+            font: inherit;
+            cursor: pointer;
+        }
+        #send {
+            background: var(--blue);
+            color: #fff;
+            width: 38px; height: 38px;
+            font-size: 18px;
+            flex: 0 0 38px;
+        }
+        #send:disabled { opacity: 0.4; }
+        #end {
+            background: transparent;
+            color: var(--ink-faint);
+            font-family: var(--mono);
+            font-size: 11px;
+            padding: 4px 0;
+            margin-top: 6px;
+            text-decoration: underline;
+        }
+        .notice {
+            margin: auto;
+            max-width: 340px;
+            text-align: center;
+            color: var(--ink-soft);
+            line-height: 1.5;
+            padding: 24px;
+        }
+        .notice a { color: var(--acc); }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="eyebrow"><span class="pulse off" id="dot"></span><span id="status">Connecting…</span></div>
+        <p id="summary"></p>
+        <button id="end" hidden>End live chat</button>
+    </header>
+    <main id="feed"></main>
+    <footer id="composer" hidden>
+        <textarea id="input" rows="1" placeholder="Reply as Ujjwal" maxlength="1000"></textarea>
+        <button id="send" aria-label="Send">↑</button>
+    </footer>
+
+    <script>
+    (function () {
+        var feed = document.getElementById('feed');
+        var statusEl = document.getElementById('status');
+        var dot = document.getElementById('dot');
+        var summaryEl = document.getElementById('summary');
+        var composer = document.getElementById('composer');
+        var input = document.getElementById('input');
+        var sendBtn = document.getElementById('send');
+        var endBtn = document.getElementById('end');
+
+        // Owner key lives only in the URL fragment (never sent to the server as part of the URL).
+        // Remember the most recent chats on this device so the "still waiting" emails can link to /live.
+        var params = new URLSearchParams(location.hash.slice(1));
+        var handoffId = params.get('h');
+        var ownerKey = params.get('k');
+        var saved = JSON.parse(localStorage.getItem('liveChats') || '[]');
+        if (handoffId && ownerKey) {
+            saved = [{ h: handoffId, k: ownerKey }].concat(saved.filter(function (c) { return c.h !== handoffId; })).slice(0, 5);
+            localStorage.setItem('liveChats', JSON.stringify(saved));
+            history.replaceState(null, '', location.pathname); // keep the key out of the visible URL
+        } else if (saved.length) {
+            handoffId = saved[0].h;
+            ownerKey = saved[0].k;
+        }
+
+        if (!handoffId || !ownerKey) {
+            feed.innerHTML = '<p class="notice">Open the <strong>Reply live</strong> link from the email your site sent you. It carries the private key for that chat.<br><br><a href="/">Back to the site</a></p>';
+            statusEl.textContent = 'No chat selected';
+            return;
+        }
+
+        var lastId = 0;
+        var ended = false;
+        var timer = null;
+
+        function el(tag, cls, text) {
+            var e = document.createElement(tag);
+            if (cls) e.className = cls;
+            if (text != null) e.textContent = text;
+            return e;
+        }
+
+        function atBottom() {
+            return feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80;
+        }
+
+        function addMessage(m) {
+            var stick = atBottom();
+            if (m.author === 'visitor') feed.appendChild(el('div', 'label', 'Visitor'));
+            feed.appendChild(el('div', 'msg ' + m.author, m.body));
+            if (stick) feed.scrollTop = feed.scrollHeight;
+        }
+
+        function setStatus(text, live) {
+            statusEl.textContent = text;
+            dot.className = 'pulse' + (live ? '' : ' off');
+        }
+
+        function finish(text) {
+            ended = true;
+            clearTimeout(timer);
+            composer.hidden = true;
+            endBtn.hidden = true;
+            setStatus(text, false);
+        }
+
+        async function poll() {
+            if (ended || document.hidden) { schedule(); return; }
+            try {
+                var res = await fetch('/api/handoff?h=' + encodeURIComponent(handoffId) + '&after=' + lastId, {
+                    headers: { 'X-Owner-Key': ownerKey },
+                    cache: 'no-store'
+                });
+                if (res.status === 404) {
+                    localStorage.setItem('liveChats', JSON.stringify(saved.filter(function (c) { return c.h !== handoffId; })));
+                    feed.innerHTML = '<p class="notice">This chat link is invalid or has expired.</p>';
+                    return finish('Not found');
+                }
+                var data = await res.json();
+                if (lastId === 0) {
+                    summaryEl.textContent = data.summary || '';
+                    var transcript = data.transcript || [];
+                    if (transcript.length) {
+                        feed.appendChild(el('div', 'divider', 'Before you joined · chat with your assistant'));
+                        transcript.forEach(function (m) {
+                            var plain = String(m.text || '').replace(/\*\*([^*]+)\*\*/g, '$1');
+                            feed.appendChild(el('div', 'msg history ' + (m.role === 'user' ? 'visitor' : 'bot'), plain));
+                        });
+                        feed.appendChild(el('div', 'divider', 'You are live · the visitor sees your replies instantly'));
+                    }
+                    composer.hidden = false;
+                    endBtn.hidden = false;
+                    input.focus();
+                }
+                (data.messages || []).forEach(function (m) { addMessage(m); lastId = Math.max(lastId, m.id); });
+                if (lastId === 0) lastId = -1; // first load done even with no messages
+                if (data.status === 'ended') {
+                    feed.appendChild(el('div', 'divider', 'Chat ended'));
+                    return finish('Chat ended');
+                }
+                setStatus('Live · visitor is waiting for you', true);
+            } catch (e) {
+                setStatus('Reconnecting…', false);
+            }
+            schedule();
+        }
+
+        function schedule() {
+            clearTimeout(timer);
+            if (!ended) timer = setTimeout(poll, 2500);
+        }
+
+        async function send() {
+            var text = input.value.trim();
+            if (!text || ended) return;
+            sendBtn.disabled = true;
+            try {
+                var res = await fetch('/api/handoff', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'message', handoffId: handoffId, ownerKey: ownerKey, body: text })
+                });
+                var data = await res.json();
+                if (res.ok && data.message) {
+                    input.value = '';
+                    addMessage(data.message);
+                    lastId = Math.max(lastId, data.message.id);
+                    feed.scrollTop = feed.scrollHeight;
+                } else if (res.status === 410) {
+                    finish('Chat ended');
+                } else {
+                    setStatus(data.error || 'Could not send', false);
+                }
+            } catch (e) {
+                setStatus('Could not send, check your connection', false);
+            }
+            sendBtn.disabled = false;
+            input.focus();
+        }
+
+        sendBtn.addEventListener('click', send);
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+        });
+        input.addEventListener('input', function () {
+            input.style.height = 'auto';
+            input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+        });
+        endBtn.addEventListener('click', async function () {
+            await fetch('/api/handoff', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'end', handoffId: handoffId, ownerKey: ownerKey })
+            }).catch(function () {});
+            feed.appendChild(el('div', 'divider', 'You ended the chat'));
+            finish('Chat ended');
+        });
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+
+        poll();
+    })();
+    </script>
+</body>
+</html>

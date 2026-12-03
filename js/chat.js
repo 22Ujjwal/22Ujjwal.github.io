@@ -120,6 +120,12 @@
     var message = userInput.value.trim();
     if (!message) return;
 
+    if (handoff.active) {
+      userInput.value = '';
+      sendToOwner(message);
+      return;
+    }
+
     addMessage(message, true);
     userInput.value = '';
     history.push({ role: 'user', content: message });
@@ -198,6 +204,7 @@
           addMessage("Sorry, I couldn't generate a response. Please try again.", false);
         } else {
           history.push({ role: 'assistant', content: fullText });
+          if (WANTS_UJJWAL_RE.test(message) && !/ping ujjwal live/i.test(fullText)) offerHandoff();
         }
       } else {
         var data = await response.json();
@@ -215,6 +222,247 @@
     }
   }
 
+  // -------------------------------------------------------------------------
+  // Live handoff: an agent summarizes the chat, emails Ujjwal a private reply
+  // link, and his replies stream into this chat. Uses /api/handoff.
+  // -------------------------------------------------------------------------
+
+  var HANDOFF_URL = API_URL.replace(/\/api\/chat$/, '/api/handoff');
+  var WANTS_UJJWAL_RE = /\b(talk|speak|chat|connect|get in touch)\b.*\b(ujjwal|him|human|real person|directly)\b|\b(is ujjwal (around|available|online)|can i (reach|contact) (him|ujjwal))\b/i;
+  var POLL_FAST_MS = 3000;
+  var POLL_SLOW_MS = 10000;
+  var AWAY_AFTER_MS = 8 * 60 * 1000;
+  var GIVE_UP_AFTER_MS = 30 * 60 * 1000;
+
+  var handoffButton = document.getElementById('handoff-button');
+  var handoffEnd = document.getElementById('handoff-end');
+  var chatTitle = document.getElementById('chat-title');
+
+  var handoff = {
+    active: false,
+    id: null,
+    lastId: 0,
+    startedAt: 0,
+    ownerJoined: false,
+    awayNoted: false,
+    timer: null,
+    offered: false
+  };
+
+  function setHandoffUi(state) {
+    if (!handoffButton) return;
+    handoffButton.classList.remove('waiting', 'live');
+    handoffButton.disabled = state !== 'idle';
+    handoffEnd.hidden = state === 'idle';
+    var label = { idle: 'Ping Ujjwal live', starting: 'Pinging Ujjwal…', waiting: 'Waiting for Ujjwal', live: 'Ujjwal is here' }[state];
+    handoffButton.lastChild.textContent = label;
+    if (state === 'waiting' || state === 'starting') handoffButton.classList.add('waiting');
+    if (state === 'live') handoffButton.classList.add('live');
+    if (chatTitle) chatTitle.textContent = state === 'live' ? 'Ujjwal (live) + Assistant' : "Ujjwal's Assistant";
+    userInput.placeholder = state === 'idle' ? 'iMessage' : 'Message Ujjwal';
+  }
+
+  function addSystemNote(text) {
+    var note = document.createElement('div');
+    note.className = 'system-note';
+    note.textContent = text;
+    chatMessages.appendChild(note);
+    scrollToBottom();
+  }
+
+  function createTrace() {
+    var box = document.createElement('div');
+    box.className = 'agent-trace';
+    var head = document.createElement('div');
+    head.className = 'trace-head';
+    head.textContent = 'agent · reaching Ujjwal';
+    box.appendChild(head);
+    chatMessages.appendChild(box);
+    scrollToBottom();
+    return {
+      step: function (text, state, ms) {
+        var row = document.createElement('div');
+        row.className = 'trace-step ' + state;
+        var icon = document.createElement('span');
+        icon.className = 'trace-icon';
+        icon.textContent = state === 'done' ? '✓' : state === 'fail' ? '✕' : '●';
+        var label = document.createElement('span');
+        label.textContent = text;
+        row.appendChild(icon);
+        row.appendChild(label);
+        if (ms != null) {
+          var t = document.createElement('span');
+          t.className = 'trace-ms';
+          t.textContent = (ms / 1000).toFixed(1) + 's';
+          row.appendChild(t);
+        }
+        box.appendChild(row);
+        scrollToBottom();
+        return row;
+      },
+      update: function (row, text, state) {
+        row.className = 'trace-step ' + state;
+        row.firstChild.textContent = state === 'done' ? '✓' : state === 'fail' ? '✕' : '●';
+        row.children[1].textContent = text;
+      }
+    };
+  }
+
+  function addOwnerMessage(body) {
+    var label = document.createElement('div');
+    label.className = 'live-label';
+    label.textContent = 'Ujjwal · live';
+    chatMessages.appendChild(label);
+    var bubble = addMessage(body, false);
+    bubble.parentNode.parentNode.classList.add('owner');
+    history.push({ role: 'assistant', content: '[Ujjwal, live] ' + body });
+  }
+
+  function offerHandoff() {
+    if (handoff.active || handoff.offered || !handoffButton) return;
+    handoff.offered = true;
+    addSystemNote('Want the real Ujjwal? Tap "Ping Ujjwal live" up top. He gets an email and can reply right here.');
+  }
+
+  async function startHandoff() {
+    if (handoff.active) return;
+    setHandoffUi('starting');
+    var trace = createTrace();
+    var working = trace.step('Summarizing your chat and emailing Ujjwal a private reply link', 'pending');
+    try {
+      var res = await fetch(HANDOFF_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'start', sessionId: sessionId, history: history.slice(-20) })
+      });
+      var data = await res.json().catch(function () { return {}; });
+      working.remove();
+      (data.steps || []).forEach(function (s) {
+        trace.step(s.step, s.ok === false ? 'fail' : 'done', s.ms);
+      });
+      if (!res.ok || !data.handoffId) {
+        trace.step(data.error || "Couldn't reach Ujjwal right now", 'fail');
+        setHandoffUi('idle');
+        return;
+      }
+      if (data.resumed) trace.step('Reconnected to your open live chat', 'done');
+      var wait = trace.step('Waiting for Ujjwal to join', 'pending');
+      beginLive(data.handoffId, wait, trace);
+    } catch (e) {
+      working.remove();
+      trace.step("Couldn't reach Ujjwal right now. Try again in a bit.", 'fail');
+      setHandoffUi('idle');
+    }
+  }
+
+  function beginLive(id, waitRow, trace) {
+    handoff.active = true;
+    handoff.id = id;
+    handoff.lastId = 0;
+    handoff.startedAt = Date.now();
+    handoff.ownerJoined = false;
+    handoff.awayNoted = false;
+    handoff.waitRow = waitRow || null;
+    handoff.trace = trace || null;
+    sessionStorage.setItem('handoffId', id);
+    setHandoffUi('waiting');
+    userInput.disabled = false;
+    sendButton.disabled = false;
+    pollHandoff();
+  }
+
+  function stopLive(note) {
+    clearTimeout(handoff.timer);
+    handoff.active = false;
+    handoff.id = null;
+    sessionStorage.removeItem('handoffId');
+    setHandoffUi('idle');
+    if (note) addSystemNote(note);
+  }
+
+  async function pollHandoff() {
+    if (!handoff.active) return;
+    var elapsed = Date.now() - handoff.startedAt;
+    try {
+      var res = await fetch(HANDOFF_URL + '?h=' + encodeURIComponent(handoff.id) + '&after=' + handoff.lastId, {
+        headers: { 'X-Session-Id': sessionId },
+        cache: 'no-store'
+      });
+      if (res.status === 404) return stopLive('That live chat expired. You can ping Ujjwal again anytime.');
+      var data = await res.json();
+      (data.messages || []).forEach(function (m) {
+        handoff.lastId = Math.max(handoff.lastId, m.id);
+        if (m.author === 'owner') addOwnerMessage(m.body);
+      });
+      if (data.ownerOnline && !handoff.ownerJoined) {
+        handoff.ownerJoined = true;
+        if (handoff.waitRow && handoff.trace) handoff.trace.update(handoff.waitRow, 'Ujjwal joined the chat', 'done');
+        else addSystemNote('Ujjwal joined the chat');
+        setHandoffUi('live');
+      } else if (!data.ownerOnline && handoff.ownerJoined) {
+        setHandoffUi('waiting');
+      } else if (data.ownerOnline) {
+        setHandoffUi('live');
+      }
+      if (data.status === 'ended') return stopLive('Ujjwal ended the live chat. The assistant is back.');
+    } catch (e) {
+      // network blip: keep polling
+    }
+    if (!handoff.ownerJoined && !handoff.awayNoted && elapsed > AWAY_AFTER_MS) {
+      handoff.awayNoted = true;
+      addSystemNote("He might be away from his phone. Drop your email here and he'll get back to you, or keep waiting.");
+    }
+    if (!handoff.ownerJoined && elapsed > GIVE_UP_AFTER_MS) {
+      return stopLive("Looks like Ujjwal couldn't make it live. Anything you sent here still reached him.");
+    }
+    var delay = document.hidden || (!handoff.ownerJoined && elapsed > AWAY_AFTER_MS) ? POLL_SLOW_MS : POLL_FAST_MS;
+    handoff.timer = setTimeout(pollHandoff, delay);
+  }
+
+  async function sendToOwner(text) {
+    addMessage(text, true);
+    history.push({ role: 'user', content: text });
+    try {
+      var res = await fetch(HANDOFF_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'message', handoffId: handoff.id, sessionId: sessionId, body: text })
+      });
+      if (res.status === 410 || res.status === 404) {
+        stopLive('That live chat has ended. The assistant is back.');
+      } else if (!res.ok) {
+        var data = await res.json().catch(function () { return {}; });
+        addSystemNote(data.error || "That didn't send. Try again.");
+      } else {
+        var data2 = await res.json();
+        if (data2.message) handoff.lastId = Math.max(handoff.lastId, data2.message.id);
+      }
+    } catch (e) {
+      addSystemNote("That didn't send. Check your connection and try again.");
+    }
+  }
+
+  if (handoffButton) {
+    handoffButton.addEventListener('click', startHandoff);
+    handoffEnd.addEventListener('click', async function () {
+      var id = handoff.id;
+      stopLive('You ended the live chat. The assistant is back.');
+      if (id) {
+        fetch(HANDOFF_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'end', handoffId: id, sessionId: sessionId })
+        }).catch(function () {});
+      }
+    });
+    // Resume an open live chat after a page refresh
+    var savedHandoff = sessionStorage.getItem('handoffId');
+    if (savedHandoff) {
+      addSystemNote('Reconnecting to your live chat with Ujjwal…');
+      beginLive(savedHandoff);
+    }
+  }
+
   sendButton.addEventListener('click', handleSend);
 
   userInput.addEventListener('keydown', function (e) {
@@ -226,7 +474,7 @@
 
   window.addEventListener('load', function () {
     setTimeout(function () {
-      addMessage("Hi! I'm Ujjwal's AI assistant. Ask me about his projects, skills, experience, or anything else!", false);
+      addMessage("Hey! I'm Ujjwal's assistant. Ask me about his projects, experience, or what he's building. Want the real Ujjwal? Tap **Ping Ujjwal live** up top.", false);
     }, 1000);
   });
 })();

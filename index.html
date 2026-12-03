@@ -57,7 +57,13 @@
                 </div>
                 <div class="chat-header">
                     <img src="images/Dp_sticker.png" alt="Assistant Avatar" class="assistant-avatar">
-                    <span>Ujjwal's Assistant</span>
+                    <span id="chat-title">Ujjwal's Assistant</span>
+                    <div class="handoff-bar">
+                        <button type="button" id="handoff-button" class="handoff-btn" title="Ujjwal gets an email and can reply right here">
+                            <span class="handoff-dot"></span>Ping Ujjwal live
+                        </button>
+                        <button type="button" id="handoff-end" class="handoff-end" hidden>End live chat</button>
+                    </div>
                 </div>
                 <div class="chat-messages" id="chat-messages">
                     <div class="first-message">
