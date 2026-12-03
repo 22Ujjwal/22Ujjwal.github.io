@@ -120,6 +120,11 @@
     var message = userInput.value.trim();
     if (!message) return;
 
+    if (handoff.drafting) {
+      userInput.value = '';
+      startHandoff(message);
+      return;
+    }
     if (handoff.active) {
       userInput.value = '';
       sendToOwner(message);
@@ -236,7 +241,6 @@
 
   var handoffButton = document.getElementById('handoff-button');
   var handoffEnd = document.getElementById('handoff-end');
-  var chatTitle = document.getElementById('chat-title');
 
   var handoff = {
     active: false,
@@ -246,20 +250,52 @@
     ownerJoined: false,
     awayNoted: false,
     timer: null,
-    offered: false
+    offered: false,
+    drafting: false
+  };
+
+  var handoffBanner = document.getElementById('handoff-banner');
+  var handoffBannerText = document.getElementById('handoff-banner-text');
+  var BANNER = {
+    idle: "<strong>Need Ujjwal right now?</strong> Tap <strong>Ping</strong> and send your name plus what it's about. He gets it instantly, and if he's free he'll jump into this chat live.",
+    drafting: "<strong>You're messaging Ujjwal directly.</strong> Send your name and what it's about. Tap <strong>Cancel</strong> to go back to the assistant.",
+    waiting: "<strong>Ujjwal has your message.</strong> Stay here and he'll pop in if he's free. Feel free to add more details meanwhile."
   };
 
   function setHandoffUi(state) {
     if (!handoffButton) return;
-    handoffButton.classList.remove('waiting', 'live');
+    handoffButton.classList.remove('drafting', 'waiting', 'live');
     handoffButton.disabled = state !== 'idle';
     handoffEnd.hidden = state === 'idle';
-    var label = { idle: 'Ping Ujjwal live', starting: 'Pinging Ujjwal…', waiting: 'Waiting for Ujjwal', live: 'Ujjwal is here' }[state];
-    handoffButton.lastChild.textContent = label;
+    handoffEnd.textContent = state === 'drafting' ? 'Cancel' : 'End';
+    var label = { idle: 'Ping', drafting: 'Ping', starting: 'Pinging…', waiting: 'Waiting…', live: 'Ujjwal is here' }[state];
+    handoffButton.querySelector('.handoff-label').textContent = label;
+    if (state === 'drafting') handoffButton.classList.add('drafting');
     if (state === 'waiting' || state === 'starting') handoffButton.classList.add('waiting');
     if (state === 'live') handoffButton.classList.add('live');
-    if (chatTitle) chatTitle.textContent = state === 'live' ? 'Ujjwal (live) + Assistant' : "Ujjwal's Assistant";
-    userInput.placeholder = state === 'idle' ? 'iMessage' : 'Message Ujjwal';
+    userInput.placeholder = { idle: 'iMessage', drafting: 'Your name + what it\'s about' }[state] || 'Message Ujjwal';
+
+    var bannerState = state === 'starting' ? 'waiting' : state;
+    if (handoffBanner) {
+      handoffBanner.hidden = state === 'live';
+      handoffBanner.classList.toggle('drafting', state === 'drafting');
+      if (BANNER[bannerState]) handoffBannerText.innerHTML = BANNER[bannerState];
+    }
+  }
+
+  function enterDraft() {
+    if (handoff.active || handoff.drafting) return;
+    handoff.drafting = true;
+    setHandoffUi('drafting');
+    userInput.disabled = false;
+    sendButton.disabled = false;
+    userInput.focus();
+  }
+
+  function cancelDraft() {
+    handoff.drafting = false;
+    setHandoffUi('idle');
+    userInput.focus();
   }
 
   function addSystemNote(text) {
@@ -321,20 +357,23 @@
   function offerHandoff() {
     if (handoff.active || handoff.offered || !handoffButton) return;
     handoff.offered = true;
-    addSystemNote('Want the real Ujjwal? Tap "Ping Ujjwal live" up top. He gets an email and can reply right here.');
+    addSystemNote('Want the real Ujjwal? Tap "Ping" at the top right and send your name plus what it\'s about.');
   }
 
-  async function startHandoff() {
+  async function startHandoff(firstMessage) {
     if (handoff.active) return;
+    handoff.drafting = false;
+    addMessage(firstMessage, true);
     setHandoffUi('starting');
     var trace = createTrace();
-    var working = trace.step('Summarizing your chat and emailing Ujjwal a private reply link', 'pending');
+    var working = trace.step('Reading your message and emailing it to Ujjwal', 'pending');
     try {
       var res = await fetch(HANDOFF_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'start', sessionId: sessionId, history: history.slice(-20) })
+        body: JSON.stringify({ action: 'start', sessionId: sessionId, history: history.slice(-20), message: firstMessage })
       });
+      history.push({ role: 'user', content: firstMessage });
       var data = await res.json().catch(function () { return {}; });
       working.remove();
       (data.steps || []).forEach(function (s) {
@@ -344,6 +383,11 @@
         trace.step(data.error || "Couldn't reach Ujjwal right now", 'fail');
         setHandoffUi('idle');
         return;
+      }
+      if (data.resumed && firstMessage) {
+        // Already had an open chat: deliver this message into it
+        handoff.id = data.handoffId;
+        sendToOwner(firstMessage, true);
       }
       if (data.resumed) trace.step('Reconnected to your open live chat', 'done');
       var wait = trace.step('Waiting for Ujjwal to join', 'pending');
@@ -419,9 +463,11 @@
     handoff.timer = setTimeout(pollHandoff, delay);
   }
 
-  async function sendToOwner(text) {
-    addMessage(text, true);
-    history.push({ role: 'user', content: text });
+  async function sendToOwner(text, alreadyShown) {
+    if (!alreadyShown) {
+      addMessage(text, true);
+      history.push({ role: 'user', content: text });
+    }
     try {
       var res = await fetch(HANDOFF_URL, {
         method: 'POST',
@@ -443,8 +489,9 @@
   }
 
   if (handoffButton) {
-    handoffButton.addEventListener('click', startHandoff);
+    handoffButton.addEventListener('click', enterDraft);
     handoffEnd.addEventListener('click', async function () {
+      if (handoff.drafting) return cancelDraft();
       var id = handoff.id;
       stopLive('You ended the live chat. The assistant is back.');
       if (id) {
@@ -474,7 +521,7 @@
 
   window.addEventListener('load', function () {
     setTimeout(function () {
-      addMessage("Hey! I'm Ujjwal's assistant. Ask me about his projects, experience, or what he's building. Want the real Ujjwal? Tap **Ping Ujjwal live** up top.", false);
+      addMessage("Hey! I'm Ujjwal's assistant. Ask me about his projects, experience, or what he's building. Need the real Ujjwal? Tap **Ping** at the top right.", false);
     }, 1000);
   });
 })();

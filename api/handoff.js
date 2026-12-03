@@ -28,7 +28,8 @@ const SITE_URL = process.env.SITE_URL || 'https://ujjwalgupta22.vercel.app';
 const MAX_BODY = 1000;
 const HANDOFF_TTL_HOURS = 6;          // links and chats expire after this
 const OWNER_ONLINE_WINDOW_SEC = 25;    // owner counts as "here" if polled recently
-const PER_IP_PER_HOUR = 3;             // protects the inbox from spam
+const GLOBAL_PER_MINUTE = 4;           // whole site: at most 4 pings a minute
+const PER_IP_PER_HOUR = 3;             // one person can't spam the inbox
 const GLOBAL_PER_DAY = 25;
 const RENOTIFY_AFTER_SEC = 10 * 60;    // re-email if visitor writes while owner is away
 
@@ -107,13 +108,15 @@ async function summarize(transcript) {
 // Agent step 2: email Ujjwal the summary and a private live-reply link
 // ---------------------------------------------------------------------------
 
-async function emailOwner({ subject, summary, transcript, link }) {
+async function emailOwner({ subject, summary, transcript, link, firstMessage }) {
   if (!process.env.RESEND_API_KEY) return false;
+  const note = firstMessage ? `Their message: "${firstMessage}"` : '';
   const chatLog = transcript.length
     ? transcript.map((m) => `${m.role === 'user' ? 'Visitor' : 'Bot'}: ${m.text}`).join('\n\n')
     : '(no messages yet)';
   const text = [
     summary,
+    ...(note ? ['', note] : []),
     '',
     `Reply live (works on your phone, link expires in ${HANDOFF_TTL_HOURS}h):`,
     link,
@@ -123,6 +126,7 @@ async function emailOwner({ subject, summary, transcript, link }) {
   ].join('\n');
   const html = `<div style="font-family:-apple-system,Segoe UI,sans-serif;max-width:560px">
     <p style="font-size:16px;margin:0 0 16px">${escapeHtml(summary)}</p>
+    ${firstMessage ? `<blockquote style="margin:0 0 16px;padding:10px 14px;border-left:3px solid #34c759;background:#f2fbf4;font-size:15px">${escapeHtml(firstMessage)}</blockquote>` : ''}
     <p><a href="${link}" style="display:inline-block;background:#0a84ff;color:#fff;padding:12px 20px;border-radius:999px;text-decoration:none;font-weight:600">Reply live →</a></p>
     <p style="color:#888;font-size:12px">The visitor is waiting in the chat on your site. Link expires in ${HANDOFF_TTL_HOURS}h.</p>
     <pre style="white-space:pre-wrap;background:#f5f5f7;padding:12px;border-radius:8px;font-size:13px">${escapeHtml(chatLog)}</pre>
@@ -197,13 +201,19 @@ async function start(req, sql, body) {
   if ((today[0]?.n || 0) >= GLOBAL_PER_DAY) {
     return json(429, { error: "Ujjwal's live inbox is full for today. Leave your email in the chat and he'll get back to you." });
   }
+  // Checked last, so requests already refused per person don't use up everyone's minute
+  const minuteCount = await hitRateLimit(sql, 'handoff:global', 60);
+  if (minuteCount !== null && minuteCount > GLOBAL_PER_MINUTE) {
+    return json(429, { error: 'A few people just pinged Ujjwal. Give it a minute and try again, or leave your email here.' });
+  }
 
   const transcript = sanitizeHistory(body.history);
+  const firstMessage = String(body.message || '').trim().slice(0, MAX_BODY);
   const steps = [];
 
   const t0 = Date.now();
-  const summary = await summarize(transcript);
-  steps.push({ step: 'Summarized your conversation', ms: Date.now() - t0 });
+  const summary = await summarize(firstMessage ? [...transcript, { role: 'user', text: firstMessage }] : transcript);
+  steps.push({ step: firstMessage ? 'Read your message' : 'Summarized your conversation', ms: Date.now() - t0 });
 
   const ownerKey = randomKey();
   const created = await sql`
@@ -211,12 +221,15 @@ async function start(req, sql, body) {
     VALUES (${sessionId}, ${await hashValue(ownerKey)}, ${summary}, ${JSON.stringify(transcript)}::jsonb, now())
     RETURNING id`;
   const handoffId = created[0].id;
+  if (firstMessage) {
+    await sql`INSERT INTO handoff_messages (handoff_id, author, body) VALUES (${handoffId}, 'visitor', ${firstMessage})`;
+  }
 
   // Key goes in the URL fragment so it never reaches server logs or referrers
   const link = `${SITE_URL}/live#h=${handoffId}&k=${ownerKey}`;
   const t1 = Date.now();
-  const sent = await emailOwner({ subject: `Live chat request: ${clip(summary, 90)}`, summary, transcript, link });
-  steps.push({ step: sent ? 'Emailed Ujjwal a private reply link' : 'Could not email Ujjwal', ms: Date.now() - t1, ok: sent });
+  const sent = await emailOwner({ subject: `Live chat request: ${clip(summary, 90)}`, summary, transcript, link, firstMessage });
+  steps.push({ step: sent ? 'Sent it to Ujjwal' : 'Could not email Ujjwal', ms: Date.now() - t1, ok: sent });
 
   if (!sent) {
     await sql`UPDATE handoffs SET status = 'ended' WHERE id = ${handoffId}`;

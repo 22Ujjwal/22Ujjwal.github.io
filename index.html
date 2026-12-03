@@ -58,12 +58,20 @@
                 <div class="chat-header">
                     <img src="images/Dp_sticker.png" alt="Assistant Avatar" class="assistant-avatar">
                     <span id="chat-title">Ujjwal's Assistant</span>
-                    <div class="handoff-bar">
-                        <button type="button" id="handoff-button" class="handoff-btn" title="Ujjwal gets an email and can reply right here">
-                            <span class="handoff-dot"></span>Ping Ujjwal live
+                    <div class="handoff-actions">
+                        <button type="button" id="handoff-end" class="handoff-end" hidden>End</button>
+                        <button type="button" id="handoff-button" class="handoff-btn" aria-label="Ping Ujjwal: message him directly, he gets it instantly">
+                            <svg class="handoff-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                <path class="bubble" d="M20.5 11.5a8.5 8.5 0 0 1-12.3 7.6L3.5 20.5l1.4-4.5A8.5 8.5 0 1 1 20.5 11.5z"/>
+                                <path class="bolt" d="M12.8 6.5 9.6 12h3l-1.4 5 3.6-6h-3.1z"/>
+                            </svg>
+                            <span class="handoff-label">Ping</span>
                         </button>
-                        <button type="button" id="handoff-end" class="handoff-end" hidden>End live chat</button>
                     </div>
+                </div>
+                <div class="handoff-banner" id="handoff-banner">
+                    <svg class="banner-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.8 3 6 13.5h5L9.5 21 18 10h-5.2z"/></svg>
+                    <p id="handoff-banner-text"><strong>Need Ujjwal right now?</strong> Tap <strong>Ping</strong> and send your name plus what it's about. He gets it instantly, and if he's free he'll jump into this chat live.</p>
                 </div>
                 <div class="chat-messages" id="chat-messages">
                     <div class="first-message">
