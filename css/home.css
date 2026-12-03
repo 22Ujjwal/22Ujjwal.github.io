@@ -769,25 +769,24 @@ body.home-v2 .handoff-actions {
 body.home-v2 .handoff-btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    height: 30px;
-    padding: 0 0.75rem 0 0.55rem;
+    gap: 0.35rem;
+    height: 28px;
+    padding: 0 0.7rem 0 0.55rem;
     font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
     font-size: 0.74rem;
-    font-weight: 600;
-    color: #fff;
-    background: linear-gradient(180deg, #34c759 0%, #248a3d 100%);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    font-weight: 500;
+    color: rgba(235, 235, 245, 0.75);
+    background: #2c2c2e;
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 999px;
-    box-shadow: 0 4px 14px rgba(52, 199, 89, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.25);
     cursor: pointer;
     white-space: nowrap;
-    transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.15s ease;
 }
 
 body.home-v2 .handoff-btn:hover:not(:disabled) {
-    filter: brightness(1.08);
-    box-shadow: 0 6px 18px rgba(52, 199, 89, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    background: #3a3a3c;
+    color: #fff;
 }
 
 body.home-v2 .handoff-btn:active:not(:disabled) {
@@ -795,7 +794,7 @@ body.home-v2 .handoff-btn:active:not(:disabled) {
 }
 
 body.home-v2 .handoff-btn:focus-visible {
-    outline: 2px solid rgba(52, 199, 89, 0.7);
+    outline: 2px solid rgba(10, 132, 255, 0.6);
     outline-offset: 2px;
 }
 
@@ -829,33 +828,27 @@ body.home-v2 .handoff-icon .bolt {
     fill: currentColor;
 }
 
-/* Drafting / waiting: amber, bolt pulses */
+/* Drafting / waiting: same gray, iMessage-blue accent, bolt pulses */
 body.home-v2 .handoff-btn.drafting,
 body.home-v2 .handoff-btn.waiting {
-    background: linear-gradient(180deg, #ffcc00 0%, #d4a300 100%);
-    color: #1c1c1e;
-    box-shadow: 0 4px 14px rgba(255, 204, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    color: #64a8ff;
+    background: rgba(10, 132, 255, 0.12);
+    border-color: rgba(10, 132, 255, 0.25);
 }
 
 body.home-v2 .handoff-btn.waiting .bolt {
     animation: boltPulse 1.2s ease-in-out infinite;
 }
 
-/* Live: Ujjwal is in the chat */
+/* Live: soft green tint, not a loud fill */
 body.home-v2 .handoff-btn.live {
-    background: linear-gradient(180deg, #34c759 0%, #248a3d 100%);
-}
-
-body.home-v2 .handoff-btn.live .handoff-icon {
-    animation: liveGlow 2s ease-in-out infinite;
+    color: #5fd982;
+    background: rgba(48, 209, 88, 0.12);
+    border-color: rgba(48, 209, 88, 0.25);
 }
 
 @keyframes boltPulse {
     50% { opacity: 0.25; }
-}
-
-@keyframes liveGlow {
-    50% { filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.9)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -888,50 +881,6 @@ body.home-v2 .handoff-end:hover {
     body.home-v2 .handoff-label {
         display: none;
     }
-}
-
-/* Pinned explainer under the header */
-body.home-v2 .handoff-banner {
-    display: flex;
-    gap: 0.55rem;
-    align-items: flex-start;
-    padding: 0.55rem 0.9rem;
-    background: rgba(52, 199, 89, 0.07);
-    border-bottom: 1px solid rgba(52, 199, 89, 0.18);
-}
-
-body.home-v2 .handoff-banner[hidden] {
-    display: none;
-}
-
-body.home-v2 .handoff-banner p {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    font-size: 0.74rem;
-    line-height: 1.45;
-    color: var(--ink-soft);
-}
-
-body.home-v2 .handoff-banner strong {
-    color: var(--ink);
-    font-weight: 600;
-}
-
-body.home-v2 .banner-icon {
-    width: 14px;
-    height: 14px;
-    flex: 0 0 14px;
-    margin-top: 2px;
-    fill: #34c759;
-}
-
-body.home-v2 .handoff-banner.drafting {
-    background: rgba(255, 204, 0, 0.08);
-    border-bottom-color: rgba(255, 204, 0, 0.22);
-}
-
-body.home-v2 .handoff-banner.drafting .banner-icon {
-    fill: #ffcc00;
 }
 
 /* Agent trace: the steps the agent takes to reach Ujjwal */

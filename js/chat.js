@@ -254,14 +254,6 @@
     drafting: false
   };
 
-  var handoffBanner = document.getElementById('handoff-banner');
-  var handoffBannerText = document.getElementById('handoff-banner-text');
-  var BANNER = {
-    idle: "<strong>Need Ujjwal right now?</strong> Tap <strong>Ping</strong> and send your name plus what it's about. He gets it instantly, and if he's free he'll jump into this chat live.",
-    drafting: "<strong>You're messaging Ujjwal directly.</strong> Send your name and what it's about. Tap <strong>Cancel</strong> to go back to the assistant.",
-    waiting: "<strong>Ujjwal has your message.</strong> Stay here and he'll pop in if he's free. Feel free to add more details meanwhile."
-  };
-
   function setHandoffUi(state) {
     if (!handoffButton) return;
     handoffButton.classList.remove('drafting', 'waiting', 'live');
@@ -275,12 +267,6 @@
     if (state === 'live') handoffButton.classList.add('live');
     userInput.placeholder = { idle: 'iMessage', drafting: 'Your name + what it\'s about' }[state] || 'Message Ujjwal';
 
-    var bannerState = state === 'starting' ? 'waiting' : state;
-    if (handoffBanner) {
-      handoffBanner.hidden = state === 'live';
-      handoffBanner.classList.toggle('drafting', state === 'drafting');
-      if (BANNER[bannerState]) handoffBannerText.innerHTML = BANNER[bannerState];
-    }
   }
 
   function enterDraft() {
@@ -521,7 +507,7 @@
 
   window.addEventListener('load', function () {
     setTimeout(function () {
-      addMessage("Hey! I'm Ujjwal's assistant. Ask me about his projects, experience, or what he's building. Need the real Ujjwal? Tap **Ping** at the top right.", false);
+      addMessage("Hey! I'm Ujjwal's assistant. Ask me about his projects, experience, or what he's building. Need Ujjwal himself? Tap **Ping** up top and send your name plus what it's about. He gets it instantly, and if he's free he'll hop in here live.", false);
     }, 1000);
   });
 })();
