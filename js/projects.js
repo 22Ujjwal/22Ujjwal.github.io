@@ -13,7 +13,7 @@
     {
       repo: 'we-gotchu',
       title: 'We Gotchu',
-      desc: 'Event-planning agent: turns a host\'s brief into one plan (venue, supplies, costs, cancellation terms), books it once the host approves, and handles the cancellations and refunds if plans change. Finalist at the YC Hackathon.',
+      desc: 'An event-planning company run on an agent plane. Agents cover it end to end: from the host\'s brief to venue, supplies, costs, and bookings, plus cancellations and refunds if plans change, with the host approving every real-world action. Finalist at the YC Hackathon.',
       tags: ['AGENTS'],
       badge: { logo: 'yc', text: 'HACKATHON FINALIST' },
       finalist: true,

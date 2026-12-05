@@ -6,15 +6,15 @@
     "properties": {
       "tagline": "Finalist at the YC Hackathon",
       "date": "Nov 2026",
-      "description": "Event-planning agent built at the YC Hackathon. The host describes the event; We Gotchu turns it into one plan with a venue, supplies, a cost breakdown, and cancellation terms. The host approves the specific actions before it books the venue and buys supplies, and one event view tracks supplier confirmations. If the host cancels, it coordinates the approved cancellations and reports each refund.",
+      "description": "Event-planning company run on an agent plane, built at the YC Hackathon (finalist). Agents handle an event end to end: the host describes what they want, and the agent plane turns it into one plan with a venue, supplies, a cost breakdown, and cancellation terms, books the venue and buys supplies once the host approves, tracks supplier confirmations in one event view, and coordinates cancellations and refunds if plans change. Planning is free; the customer pays the approved event costs.",
       "technologies": [
         "TypeScript",
         "TanStack Start",
         "AI agents"
       ],
       "achievement": "Finalist at the YC Hackathon",
-      "what_it_is": "An agent that plans and books an entire event from one brief, with the host approving every real-world action (bookings, purchases, cancellations).",
-      "how_it_works": "Turns the brief into a plan, shows costs and cancellation terms, waits for host approval, then executes bookings and purchases and tracks confirmations; cancellations and refunds run through the same approval flow. Built as a hackathon demo; GitHub: github.com/22Ujjwal/we-gotchu"
+      "what_it_is": "Not a single chatbot: an event-planning company whose operations run on an agent plane, covering the whole lifecycle from brief to booking to cancellation, with the host approving every real-world action.",
+      "how_it_works": "Agents across the plane split the work: planning from the brief, sourcing venue and supplies, costing, booking and purchasing after host approval, tracking supplier confirmations, and running cancellations and refunds through the same approval flow. Built as a hackathon demo; GitHub: github.com/22Ujjwal/we-gotchu"
     }
   },
   {
