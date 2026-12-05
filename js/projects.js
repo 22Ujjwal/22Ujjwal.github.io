@@ -6,10 +6,18 @@
 (function () {
   const GH_USER = '22Ujjwal';
 
-  // Curated set, in display order: winners, then finalists, then the rest
-  // newest first. Live GitHub data refreshes stars and
+  // Curated set, in display order: We Gotchu pinned first for now, then
+  // winners, then the rest newest first. Live GitHub data refreshes stars and
   // fills missing descriptions, so cards stay current without a rebuild.
   const PROJECTS = [
+    {
+      repo: 'we-gotchu',
+      title: 'We Gotchu',
+      desc: 'Event-planning agent: turns a host\'s brief into one plan (venue, supplies, costs, cancellation terms), books it once the host approves, and handles the cancellations and refunds if plans change. Finalist at the YC Hackathon.',
+      tags: ['AGENTS'],
+      badge: { logo: 'yc', text: 'HACKATHON FINALIST' },
+      finalist: true,
+    },
     {
       repo: 'saving_water',
       title: 'Saving Water',
@@ -38,14 +46,6 @@
       desc: 'Mood-based music recommendation using face, body, and voice — three real-time modalities feeding Spotify. Winner Overall at TAMUHack 2025.',
       tags: ['MULTIMODAL', 'HACKATHON'],
       winner: true,
-    },
-    {
-      repo: 'we-gotchu',
-      title: 'We Gotchu',
-      desc: 'Event-planning agent: turns a host\'s brief into one plan (venue, supplies, costs, cancellation terms), books it once the host approves, and handles the cancellations and refunds if plans change. Finalist at the YC Hackathon.',
-      tags: ['AGENTS'],
-      badge: { logo: 'yc', text: 'HACKATHON FINALIST' },
-      finalist: true,
     },
     {
       repo: 'gaze',
