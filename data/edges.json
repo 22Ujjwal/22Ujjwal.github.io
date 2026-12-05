@@ -346,5 +346,22 @@
       "TypeScript",
       "AI agents"
     ]
+  },
+  {
+    "from": "person:ujjwal",
+    "to": "proj:gaze",
+    "relation": "BUILT",
+    "weight": 1
+  },
+  {
+    "from": "proj:gaze",
+    "to": "skills:all",
+    "relation": "USED_SKILLS",
+    "weight": 1,
+    "skills": [
+      "Python",
+      "Gemini",
+      "Video understanding"
+    ]
   }
 ]

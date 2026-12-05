@@ -18,6 +18,27 @@
     }
   },
   {
+    "id": "proj:gaze",
+    "type": "project",
+    "label": "Gaze (Argon Hospital)",
+    "properties": {
+      "tagline": "Built at the Gemini Argon Hackathon",
+      "date": "Dec 2026",
+      "description": "Video-understanding agent that makes the ER experience transparent. It follows a case through original footage (an ER documentary and a recorded gastrectomy), builds a whole-source event timeline, inspects selected clips, frames and pixel crops, and answers questions with evidence you can check. It compares three approaches on the same questions: direct Argon, Argon with the TRACER harness, and TRACER with a second recursive pass over clips, frames and crops.",
+      "technologies": [
+        "Python",
+        "Gemini",
+        "Argon",
+        "TRACER harness",
+        "Video understanding",
+        "Vercel"
+      ],
+      "achievement": "Built at the Gemini Argon Hackathon",
+      "what_it_is": "A transparent video agent for hospital footage: every answer links back to the exact source clips, frames and crops it used.",
+      "how_it_works": "Whole video -> event timeline -> case clips -> dense observations -> inspected frames -> optional pixel crops, saved as an evidence tool inside TRACER's question loop with a deterministic scorer. Prompts, tool calls and usage stay inspectable. It's a small pilot benchmark (3 questions on 411 seconds of footage), not a clinical validation. GitHub: github.com/22Ujjwal/gaze"
+    }
+  },
+  {
     "id": "proj:pluvial",
     "type": "project",
     "label": "Automated Water-Reuse Prospecting Engine (Pluvial)",

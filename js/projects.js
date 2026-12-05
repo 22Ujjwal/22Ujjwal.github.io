@@ -17,6 +17,12 @@
       finalist: true,
     },
     {
+      repo: 'gaze',
+      title: 'Gaze',
+      desc: 'Making the ER transparent: a video agent that follows a case through real ER and surgery footage and backs every answer with evidence you can inspect, down to timestamps, frames, and pixel crops. Built at the Gemini Argon Hackathon.',
+      tags: ['VIDEO AGENTS', 'GEMINI'],
+    },
+    {
       repo: 'Denim_AI-Browser',
       title: 'Denim',
       desc: 'Agentic browser that spins the web — navigates, clicks, and gets things done while you watch.',

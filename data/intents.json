@@ -8,6 +8,7 @@
   ],
   "projects": [
     "proj:we-gotchu",
+    "proj:gaze",
     "proj:pluvial",
     "proj:denim",
     "proj:ted-med",
@@ -35,6 +36,7 @@
   ],
   "ai_ml": [
     "proj:we-gotchu",
+    "proj:gaze",
     "skills:all",
     "exp:marriott",
     "exp:utd-it",
@@ -45,6 +47,7 @@
   ],
   "hackathons": [
     "proj:we-gotchu",
+    "proj:gaze",
     "proj:pluvial",
     "proj:denim",
     "proj:ted-med",
