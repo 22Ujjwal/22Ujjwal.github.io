@@ -7,6 +7,7 @@
     "person:ujjwal"
   ],
   "projects": [
+    "proj:we-gotchu",
     "proj:pluvial",
     "proj:denim",
     "proj:ted-med",
@@ -33,6 +34,7 @@
     "lead:cadets"
   ],
   "ai_ml": [
+    "proj:we-gotchu",
     "skills:all",
     "exp:marriott",
     "exp:utd-it",
@@ -42,6 +44,7 @@
     "proj:ted-med"
   ],
   "hackathons": [
+    "proj:we-gotchu",
     "proj:pluvial",
     "proj:denim",
     "proj:ted-med",

@@ -10,6 +10,13 @@
   // fills missing descriptions, so cards stay current without a rebuild.
   const PROJECTS = [
     {
+      repo: 'we-gotchu',
+      title: 'We Gotchu',
+      desc: 'Event-planning agent: turns a host\'s brief into one plan (venue, supplies, costs, cancellation terms), books it once the host approves, and handles the cancellations and refunds if plans change. Finalist at the YC Hackathon.',
+      tags: ['AGENTS', 'YC HACKATHON FINALIST'],
+      finalist: true,
+    },
+    {
       repo: 'Denim_AI-Browser',
       title: 'Denim',
       desc: 'Agentic browser that spins the web — navigates, clicks, and gets things done while you watch.',
@@ -89,7 +96,7 @@
     {
       repo: '22Ujjwal.github.io',
       title: 'This Site',
-      desc: 'The page you are on — an agentic assistant that answers as me, KV-backed subscriber list, and Agentic Cover bolted onto GitHub Pages + Vercel.',
+      desc: 'The page you are on: a RAG assistant that answers as me, a Ping button that hands the chat to the real me live, and Agentic Cover, all on Vercel Edge + Neon Postgres.',
       tags: ['META', 'AGENTS'],
     },
   ];
@@ -116,7 +123,7 @@
     const img = withImage
       ? `<div class="proj-shot"><img src="${ogImage(p.repo)}" alt="${escapeHtml(p.title)} repository preview" loading="lazy"></div>`
       : '';
-    const trophy = p.winner ? ' 🏆' : '';
+    const trophy = p.winner ? ' 🏆' : p.finalist ? ' 🏅' : '';
     const href = p.url || `https://github.com/${GH_USER}/${encodeURIComponent(p.repo)}`;
     return `
       <a class="proj-card" href="${href}" target="_blank" rel="noopener">

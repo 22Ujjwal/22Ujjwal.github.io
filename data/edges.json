@@ -330,5 +330,21 @@
     "skills": [
       "Python"
     ]
+  },
+  {
+    "from": "person:ujjwal",
+    "to": "proj:we-gotchu",
+    "relation": "BUILT",
+    "weight": 1
+  },
+  {
+    "from": "proj:we-gotchu",
+    "to": "skills:all",
+    "relation": "USED_SKILLS",
+    "weight": 1,
+    "skills": [
+      "TypeScript",
+      "AI agents"
+    ]
   }
 ]
