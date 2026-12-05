@@ -6,9 +6,39 @@
 (function () {
   const GH_USER = '22Ujjwal';
 
-  // Curated set, in display order. Live GitHub data refreshes stars and
+  // Curated set, in display order: winners, then finalists, then the rest
+  // newest first. Live GitHub data refreshes stars and
   // fills missing descriptions, so cards stay current without a rebuild.
   const PROJECTS = [
+    {
+      repo: 'saving_water',
+      title: 'Saving Water',
+      desc: 'Water-conservation platform built in a weekend at HackSMU on caffeine and righteous purpose.',
+      tags: ['SUSTAINABILITY', 'FULL-STACK'],
+      winner: true,
+    },
+    {
+      repo: 'Denim_AI-Browser',
+      title: 'Denim',
+      desc: 'Agentic browser that spins the web — navigates, clicks, and gets things done while you watch.',
+      tags: ['AGENTS', 'BROWSER'],
+      winner: true,
+    },
+    {
+      repo: 'Multimodal_Agent',
+      title: 'Multimodal Agent',
+      desc: 'Voice + vision agent built for the Aven × Headstarter challenge. Talks, sees, and occasionally listens.',
+      tags: ['AGENTS', 'MULTIMODAL'],
+      winner: true,
+    },
+    {
+      repo: 'DJ-Bestie',
+      url: 'https://github.com/suryajasper/DJ-Bestie',
+      title: 'DJ Bestie',
+      desc: 'Mood-based music recommendation using face, body, and voice — three real-time modalities feeding Spotify. Winner Overall at TAMUHack 2025.',
+      tags: ['MULTIMODAL', 'HACKATHON'],
+      winner: true,
+    },
     {
       repo: 'we-gotchu',
       title: 'We Gotchu',
@@ -23,69 +53,10 @@
       tags: ['VIDEO AGENTS', 'GEMINI'],
     },
     {
-      repo: 'Denim_AI-Browser',
-      title: 'Denim',
-      desc: 'Agentic browser that spins the web — navigates, clicks, and gets things done while you watch.',
-      tags: ['AGENTS', 'BROWSER'],
-      winner: true,
-    },
-    {
-      repo: 'DJ-Bestie',
-      url: 'https://github.com/suryajasper/DJ-Bestie',
-      title: 'DJ Bestie',
-      desc: 'Mood-based music recommendation using face, body, and voice — three real-time modalities feeding Spotify. Winner Overall at TAMUHack 2025.',
-      tags: ['MULTIMODAL', 'HACKATHON'],
-      winner: true,
-    },
-    {
-      repo: 'Multimodal_Agent',
-      title: 'Multimodal Agent',
-      desc: 'Voice + vision agent built for the Aven × Headstarter challenge. Talks, sees, and occasionally listens.',
-      tags: ['AGENTS', 'MULTIMODAL'],
-      winner: true,
-    },
-    {
-      repo: 'saving_water',
-      title: 'Saving Water',
-      desc: 'Water-conservation platform built in a weekend at HackSMU on caffeine and righteous purpose.',
-      tags: ['SUSTAINABILITY', 'FULL-STACK'],
-      winner: true,
-    },
-    {
-      repo: 'Dakota',
-      title: 'Dakota',
-      desc: 'An AI friend with autonomous powers. The "autonomous powers" part is exactly as fun and alarming as it sounds.',
-      tags: ['AGENTS', 'AUTONOMY'],
-    },
-    {
-      repo: 'OptiqAid',
-      title: 'OptiqAid',
-      desc: 'Guides blind users with vocal directions — computer vision narrating the world in real time. Built at HackUTD.',
-      tags: ['CV', 'ACCESSIBILITY'],
-    },
-    {
-      repo: 'MyRAG',
-      title: 'MyRAG',
-      desc: 'Retrieval playground: chunking, hybrid search, reranking — the whole grounding pipeline, hand-rolled to learn its sharp edges.',
-      tags: ['RETRIEVAL', 'CONTEXT'],
-    },
-    {
       repo: 'llm_response_quality_check',
       title: 'LLM Quality Check',
       desc: 'Predicting LLM knowledge performance from reasoning benchmarks — logistic regression from scratch, no sklearn safety net.',
       tags: ['EVALS', 'ML'],
-    },
-    {
-      repo: 'llm-not-close-to-frontier',
-      title: 'Not Close to Frontier',
-      desc: 'Building a personal language model from scratch. The name is the performance review. Educational in every direction.',
-      tags: ['MODELING', 'FROM SCRATCH'],
-    },
-    {
-      repo: 'AI-Coach',
-      title: 'AI Coach',
-      desc: 'Trusted ally for career guidance — an LLM app that gives better advice than it takes.',
-      tags: ['LLM APPS'],
     },
     {
       repo: 'Airline_Crew_Sequence',
@@ -98,6 +69,36 @@
       title: 'Secure Voting',
       desc: 'Blockchain-based voting system. Yes, everyone has one; mine actually focuses on the threat model.',
       tags: ['WEB3', 'SECURITY'],
+    },
+    {
+      repo: 'llm-not-close-to-frontier',
+      title: 'Not Close to Frontier',
+      desc: 'Building a personal language model from scratch. The name is the performance review. Educational in every direction.',
+      tags: ['MODELING', 'FROM SCRATCH'],
+    },
+    {
+      repo: 'OptiqAid',
+      title: 'OptiqAid',
+      desc: 'Guides blind users with vocal directions — computer vision narrating the world in real time. Built at HackUTD.',
+      tags: ['CV', 'ACCESSIBILITY'],
+    },
+    {
+      repo: 'Dakota',
+      title: 'Dakota',
+      desc: 'An AI friend with autonomous powers. The "autonomous powers" part is exactly as fun and alarming as it sounds.',
+      tags: ['AGENTS', 'AUTONOMY'],
+    },
+    {
+      repo: 'AI-Coach',
+      title: 'AI Coach',
+      desc: 'Trusted ally for career guidance — an LLM app that gives better advice than it takes.',
+      tags: ['LLM APPS'],
+    },
+    {
+      repo: 'MyRAG',
+      title: 'MyRAG',
+      desc: 'Retrieval playground: chunking, hybrid search, reranking — the whole grounding pipeline, hand-rolled to learn its sharp edges.',
+      tags: ['RETRIEVAL', 'CONTEXT'],
     },
     {
       repo: '22Ujjwal.github.io',
