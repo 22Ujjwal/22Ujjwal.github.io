@@ -139,7 +139,7 @@
     const img = withImage
       ? `<div class="proj-shot"><img src="${ogImage(p.repo)}" alt="${escapeHtml(p.title)} repository preview" loading="lazy"></div>`
       : '';
-    const trophy = p.winner ? ' 🏆' : p.finalist ? ' 🏅' : '';
+    const trophy = p.winner || p.finalist ? ' 🏆' : '';
     const href = p.url || `https://github.com/${GH_USER}/${encodeURIComponent(p.repo)}`;
     return `
       <a class="proj-card" href="${href}" target="_blank" rel="noopener">
