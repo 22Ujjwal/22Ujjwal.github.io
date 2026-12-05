@@ -43,7 +43,8 @@
       repo: 'we-gotchu',
       title: 'We Gotchu',
       desc: 'Event-planning agent: turns a host\'s brief into one plan (venue, supplies, costs, cancellation terms), books it once the host approves, and handles the cancellations and refunds if plans change. Finalist at the YC Hackathon.',
-      tags: ['AGENTS', 'YC HACKATHON FINALIST'],
+      tags: ['AGENTS'],
+      badge: { logo: 'yc', text: 'HACKATHON FINALIST' },
       finalist: true,
     },
     {
@@ -123,8 +124,16 @@
     return `https://opengraph.githubassets.com/agentic/${GH_USER}/${repo}`;
   }
 
+  // Small brand marks for award chips (inline so there's no extra request)
+  const LOGOS = {
+    yc: '<svg class="badge-logo" viewBox="0 0 16 16" role="img" aria-label="Y Combinator"><rect width="16" height="16" rx="2.5" fill="#F26522"/><path d="M4.6 3.8h1.6L8 7.4l1.8-3.6h1.6L8.8 8.9v3.3H7.2V8.9z" fill="#fff"/></svg>',
+  };
+
   function cardHtml(p, withImage) {
-    const tags = (p.tags || []).map((t) => `<span>${escapeHtml(t)}</span>`).join('');
+    const badge = p.badge
+      ? `<span class="proj-badge">${LOGOS[p.badge.logo] || ''}${escapeHtml(p.badge.text)}</span>`
+      : '';
+    const tags = badge + (p.tags || []).map((t) => `<span>${escapeHtml(t)}</span>`).join('');
     const stars = p.stars ? `<span class="stars"><i class="far fa-star"></i> ${p.stars}</span>` : '';
     const lang = '';
     const img = withImage
